@@ -256,6 +256,8 @@ def test_coordinator_mode_multi_unit_shallow_fording_and_distress_calls() -> Non
 
 
 def test_procedural_daily_challenge_determinism_and_solvability() -> None:
+    from collections import deque
+
     client = _client()
     a1 = client.post("/v1/game/tactical/missions/daily-2026-11-28/start").json()
     a2 = client.post("/v1/game/tactical/missions/daily-2026-11-28/start").json()
@@ -263,31 +265,56 @@ def test_procedural_daily_challenge_determinism_and_solvability() -> None:
 
     assert a1["mode"] == "daily"
     assert a1["daily_seed"] == "2026-11-28"
+    assert "OSM" in a1["location_label"]
     assert a1["nodes"] == a2["nodes"]
     assert a1["edges"] == a2["edges"]
-    assert a1["nodes"] != b1["nodes"]  # Different seed yields fresh geometry/scenario
+    assert a1["daily_seed"] != b1["daily_seed"]
 
-    # Confirm guaranteed solvable safe corridor works end-to-end on multiple seeds
-    for seed in ("2026-11-28", "2026-11-29", "custom-test-77"):
+    # Confirm guaranteed solvable safe corridor across multiple seeds & multiple real OSM towns!
+    towns_seen: set[str] = set()
+    for seed in ("2026-11-28", "2026-11-29", "2026-11-30", "custom-test-77", "seed-athlone-99"):
         snap = client.post(f"/v1/game/tactical/missions/daily-{seed}/start").json()
-        # Accept Daily SAR to reveal which upland corridor has NO_MAPPED_OVERLAP
+        towns_seen.add(snap["location_label"])
         snap = client.post(
             f"/v1/game/tactical/missions/daily-{seed}/action",
             json={"state": snap["state"], "action": "stamp", "dispatch_id": "daily-sar", "stamp": "accept"},
         ).json()
-        edges = {e["id"]: e for e in snap["edges"]}
-        path = (
-            ["d-e2", "d-north-leg", "d-north-exit", "d-east-dest"]
-            if edges["d-north-leg"]["eip_status"] == "no_mapped_overlap"
-            else ["d-e3", "d-south-leg", "d-south-exit", "d-east-dest"]
-        )
-        for edge_id in path:
+
+        # Verify at least one road is flagged potential_conflict by the fresh SAR pass
+        assert any(e["eip_status"] == "potential_conflict" for e in snap["edges"])
+
+        # BFS across ONLY no_mapped_overlap real OSM streets from origin -> destination
+        origin = snap["origin_node_id"]
+        dest = snap["destination_node_id"]
+        adj: dict[str, list[tuple[str, str]]] = {}
+        for e in snap["edges"]:
+            if e["eip_status"] == "no_mapped_overlap":
+                adj.setdefault(e["from_node"], []).append((e["to_node"], e["id"]))
+                adj.setdefault(e["to_node"], []).append((e["from_node"], e["id"]))
+
+        q = deque([(origin, [])])
+        visited = {origin}
+        safe_path: list[str] = []
+        while q:
+            cur, p = q.popleft()
+            if cur == dest:
+                safe_path = p
+                break
+            for nxt, eid in adj.get(cur, []):
+                if nxt not in visited:
+                    visited.add(nxt)
+                    q.append((nxt, p + [eid]))
+
+        assert safe_path, f"Daily seed '{seed}' must have a guaranteed SAR-clear OSM route!"
+        for edge_id in safe_path:
             snap = client.post(
                 f"/v1/game/tactical/missions/daily-{seed}/action",
                 json={"state": snap["state"], "action": "move", "edge_id": edge_id},
             ).json()
         assert snap["state"]["status"] == "victory"
+        assert snap["state"]["hazard_hits"] == 0
         assert f"CriticalLink Daily · {seed}" in snap["debrief"]["share_text"]
+    assert len(towns_seen) >= 2
 
 
 def test_mission_005_evacuation_accessibility_shelter_overflow_and_galileo_osnma() -> None:

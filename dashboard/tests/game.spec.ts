@@ -98,12 +98,18 @@ test.describe("CriticalLink Tactical Game Mode E2E (Multi-Leg + Active Verificat
     await page.getByTestId("stamp-d-m2-vendor-b-flag_correlated").click();
     await expect(page.getByTestId("stamp-feedback-d-m2-vendor-b")).toContainText("Confirmed");
 
-    // Switch to Daily Challenge & shuffle procedural seed
+    // Switch to Daily Challenge (real offline OpenStreetMap streets!) & shuffle procedural seed
     await page.getByTestId("mission-tab-daily").click();
     await expect(page.getByTestId("daily-challenge-bar")).toBeVisible();
+    await expect(page.getByTestId("daily-challenge-bar")).toContainText("OSM");
     const initialDailyTitle = await page.getByTestId("game-mission-title").innerText();
     await page.getByTestId("shuffle-daily-seed-button").click();
     await expect(page.getByTestId("game-mission-title")).not.toHaveText(initialDailyTitle);
+    await page.waitForTimeout(450);
+    await page.screenshot({
+      path: "test-results/criticallink-daily-osm-v7.png",
+      fullPage: true,
+    });
 
     // Switch to Mission 004 (Coordinator Mode) — multi-unit fleet dispatch + shallow-water 4x4 fording!
     await page.getByTestId("mission-tab-mission-004").click();

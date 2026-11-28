@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CriticalLink — RSS-to-PostGIS Review Gateway</title>
+  <style>
+    :root {
+      --bg: #f6f8fa;
+      --card: #ffffff;
+      --border: #d0d7de;
+      --text: #1f2328;
+      --muted: #59636e;
+      --primary: #0969da;
+      --danger: #cf222e;
+      --success: #1a7f37;
+      --warn: #9a6700;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      background: #161b22;
+      color: #ffffff;
+      padding: 1rem 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    header h1 { margin: 0; font-size: 1.15rem; }
+    header nav a { color: #8cb4ff; margin-left: 1rem; text-decoration: none; font-size: 0.9rem; }
+    main { max-width: 1120px; margin: 1.25rem auto; padding: 0 1rem 2rem; }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 1rem;
+    }
+    .panel h2 { margin: 0 0 0.75rem; font-size: 1rem; }
+    .row { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: end; }
+    .field { display: flex; flex-direction: column; gap: 0.25rem; flex: 1; min-width: 220px; }
+    label { font-size: 0.82rem; font-weight: 600; color: var(--muted); }
+    input, textarea {
+      padding: 0.45rem 0.6rem;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      font: inherit;
+      font-size: 0.9rem;
+    }
+    textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; }
+    button {
+      padding: 0.48rem 0.9rem;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.86rem;
+    }
+    button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    button.success { background: var(--success); color: #fff; border-color: var(--success); }
+    button.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: #eaeef2;
+    }
+    .badge.ok { background: #dafbe1; color: var(--success); }
+    .badge.degraded { background: #ffebe9; color: var(--danger); }
+    .status-bar {
+      padding: 0.6rem 0.9rem;
+      border-radius: 5px;
+      margin-bottom: 1rem;
+      font-size: 0.9rem;
+      display: none;
+    }
+    .status-bar.visible { display: block; }
+    .status-bar.info { background: #ddf4ff; border: 1px solid #54aeff; }
+    .status-bar.success { background: #dafbe1; border: 1px solid #4ac26b; }
+    .status-bar.error { background: #ffebe9; border: 1px solid #ff8182; color: #82071e; }
+    .entry-card {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.9rem;
+      margin-bottom: 0.85rem;
+      background: #fafbfc;
+    }
+    .entry-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.75rem;
+      margin-bottom: 0.5rem;
+    }
+    .entry-title-wrap { display: flex; align-items: flex-start; gap: 0.5rem; }
+    .entry-title { font-weight: 700; font-size: 0.98rem; }
+    .meta { font-size: 0.82rem; color: var(--muted); margin-bottom: 0.5rem; }
+    .edit-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.65rem;
+      margin: 0.65rem 0;
+    }
+    .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-top: 0.5rem; }
+    pre {
+      background: #0d1117;
+      color: #e6edf3;
+      padding: 0.75rem;
+      border-radius: 5px;
+      overflow-x: auto;
+      font-size: 0.78rem;
+      margin: 0.5rem 0 0;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { text-align: left; border-bottom: 1px solid var(--border); padding: 0.45rem 0.5rem; vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>CriticalLink — RSS-to-PostGIS Review Gateway</h1>
+      <span id="healthBadge" class="badge">Checking health...</span>
+    </div>
+    <nav>
+      <a href="/docs" target="_blank" rel="noopener noreferrer">OpenAPI Docs</a>
+      <a href="/observations/geojson" target="_blank" rel="noopener noreferrer">GeoJSON Feed</a>
+      <a href="/health" target="_blank" rel="noopener noreferrer">Health JSON</a>
+    </nav>
+  </header>
+
+  <main>
+    <div id="statusBar" class="status-bar" role="status" aria-live="polite"></div>
+
+    <section class="panel">
+      <h2>1. Reviewer Authentication</h2>
+      <div class="row">
+        <div class="field">
+          <label for="reviewerToken">Reviewer Bearer Token (required for Edit, Approve, Reject)</label>
+          <input id="reviewerToken" type="password" placeholder="Paste configured Bearer token..." autocomplete="off" />
+        </div>
+        <button id="refreshAllBtn" type="button">Refresh Health &amp; Queues</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>2. Fetch Approved RSS / Atom Feed (No DB Writes Until Approval)</h2>
+      <form id="fetchForm" class="row">
+        <div class="field" style="flex: 2;">
+          <label for="feedUrl">Approved Feed URL</label>
+          <input id="feedUrl" type="url" required placeholder="https://www.met.ie/warningsxml/rss.xml" />
+        </div>
+        <div class="field">
+          <label for="sourceName">Source Name Override (optional)</label>
+          <input id="sourceName" type="text" placeholder="e.g. Met Éireann Warnings" />
+        </div>
+        <button class="primary" type="submit" id="fetchBtn">Fetch Entries</button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="entry-header">
+        <h2>3. Pending Review Queue (<span id="pendingCount">0</span>)</h2>
+        <div class="actions">
+          <label style="display:flex;align-items:center;gap:0.35rem;font-weight:600;cursor:pointer;">
+            <input type="checkbox" id="selectAllCheckbox" /> Select All
+          </label>
+          <button type="button" class="success" id="approveSelectedBtn">Approve Selected</button>
+          <button type="button" class="danger" id="rejectSelectedBtn">Reject Selected</button>
+        </div>
+      </div>
+      <div id="pendingList"></div>
+    </section>
+
+    <section class="panel">
+      <div class="entry-header">
+        <h2>4. Saved Observations (Confirmed PostgreSQL/PostGIS Writes)</h2>
+        <button type="button" id="refreshObsBtn">Reload Saved Observations</button>
+      </div>
+      <div id="savedContainer"></div>
+    </section>
+  </main>
+
+  <script>
+    const state = {
+      pending: [],
+      selectedIds: new Set(),
+    };
+
+    const statusBar = document.getElementById("statusBar");
+    const healthBadge = document.getElementById("healthBadge");
+    const pendingList = document.getElementById("pendingList");
+    const pendingCount = document.getElementById("pendingCount");
+    const savedContainer = document.getElementById("savedContainer");
+    const selectAllCheckbox = document.getElementById("selectAllCheckbox");
+
+    function showStatus(kind, message) {
+      statusBar.className = "status-bar visible " + kind;
+      statusBar.textContent = message;
+    }
+
+    function authHeaders() {
+      const token = document.getElementById("reviewerToken").value.trim();
+      const headers = { "Content-Type": "application/json" };
+      if (token) {
+        headers["Authorization"] = "Bearer " + token;
+      }
+      return headers;
+    }
+
+    async function readJsonSafe(resp) {
+      try {
+        return await resp.json();
+      } catch {
+        return { detail: resp.statusText };
+      }
+    }
+
+    async function loadHealth() {
+      try {
+        const resp = await fetch("/health");
+        const data = await readJsonSafe(resp);
+        if (data.database && data.database.connected) {
+          healthBadge.className = "badge ok";
+          const pg = data.database.postgis_version ? "PostGIS " + data.database.postgis_version : "PostgreSQL connected";
+          healthBadge.textContent = "DB OK — " + pg;
+        } else {
+          healthBadge.className = "badge degraded";
+          healthBadge.textContent = "DB Disconnected: " + ((data.database && data.database.error) || "unavailable");
+        }
+      } catch (err) {
+        healthBadge.className = "badge degraded";
+        healthBadge.textContent = "API unreachable";
+      }
+    }
+
+    async function loadPending() {
+      const resp = await fetch("/pending?status=pending");
+      const data = await readJsonSafe(resp);
+      if (!resp.ok) {
+        showStatus("error", "Failed to load pending queue: " + (data.detail || resp.status));
+        return;
+      }
+      state.pending = data.entries || [];
+      const activeIds = new Set(state.pending.map((e) => e.id));
+      for (const id of Array.from(state.selectedIds)) {
+        if (!activeIds.has(id)) state.selectedIds.delete(id);
+      }
+      pendingCount.textContent = String(state.pending.length);
+      renderPending();
+    }
+
+    async function loadObservations() {
+      savedContainer.textContent = "Loading saved observations...";
+      try {
+        const resp = await fetch("/observations?limit=50");
+        const data = await readJsonSafe(resp);
+        savedContainer.textContent = "";
+        if (!resp.ok) {
+          const p = document.createElement("p");
+          p.className = "muted";
+          p.textContent = "Database unavailable: " + (data.detail || resp.status);
+          savedContainer.appendChild(p);
+          return;
+        }
+        const rows = data.observations || [];
+        if (rows.length === 0) {
+          const p = document.createElement("p");
+          p.className = "muted";
+          p.textContent = "No confirmed observations saved yet.";
+          savedContainer.appendChild(p);
+          return;
+        }
+        const table = document.createElement("table");
+        const thead = document.createElement("thead");
+        const hr = document.createElement("tr");
+        for (const label of ["DB UUID", "Title", "Category", "Location / Geometry", "Approved By", "Approved At (UTC)"]) {
+          const th = document.createElement("th");
+          th.textContent = label;
+          hr.appendChild(th);
+        }
+        thead.appendChild(hr);
+        table.appendChild(thead);
+
+        const tbody = document.createElement("tbody");
+        for (const obs of rows) {
+          const tr = document.createElement("tr");
+          const cells = [
+            obs.id,
+            obs.title || "(untitled)",
+            obs.category || "null",
+            (obs.geographic_description || "null") + (obs.geometry ? " [" + obs.geometry.type + "]" : " [no geometry]"),
+            obs.approved_by,
+            obs.approved_at,
+          ];
+          for (const val of cells) {
+            const td = document.createElement("td");
+            td.textContent = String(val);
+            tr.appendChild(td);
+          }
+          tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+        savedContainer.appendChild(table);
+      } catch (err) {
+        savedContainer.textContent = "Error loading observations.";
+      }
+    }
+
+    function renderPending() {
+      pendingList.textContent = "";
+      selectAllCheckbox.checked =
+        state.pending.length > 0 && state.pending.every((e) => state.selectedIds.has(e.id));
+
+      if (state.pending.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "muted";
+        empty.textContent = "No pending entries. Fetch an approved RSS or Atom feed above to begin review.";
+        pendingList.appendChild(empty);
+        return;
+      }
+
+      for (const entry of state.pending) {
+        const card = document.createElement("div");
+        card.className = "entry-card";
+
+        const header = document.createElement("div");
+        header.className = "entry-header";
+
+        const titleWrap = document.createElement("div");
+        titleWrap.className = "entry-title-wrap";
+
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = state.selectedIds.has(entry.id);
+        checkbox.addEventListener("change", () => {
+          if (checkbox.checked) state.selectedIds.add(entry.id);
+          else state.selectedIds.delete(entry.id);
+          selectAllCheckbox.checked =
+            state.pending.length > 0 && state.pending.every((e) => state.selectedIds.has(e.id));
+        });
+
+        const titleBlock = document.createElement("div");
+        const titleEl = document.createElement("div");
+        titleEl.className = "entry-title";
+        titleEl.textContent = entry.title || "(Untitled entry)";
+
+        const metaEl = document.createElement("div");
+        metaEl.className = "meta";
+        metaEl.textContent =
+          "Source: " + (entry.source_name || "unknown") +
+          " | Published: " + (entry.published_at || "null") +
+          " | SHA-256: " + entry.content_sha256.slice(0, 12) + "...";
+
+        titleBlock.appendChild(titleEl);
+        titleBlock.appendChild(metaEl);
+
+        if (entry.article_url) {
+          const link = document.createElement("a");
+          link.href = entry.article_url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = entry.article_url;
+          link.style.fontSize = "0.82rem";
+          titleBlock.appendChild(link);
+        }
+
+        titleWrap.appendChild(checkbox);
+        titleWrap.appendChild(titleBlock);
+        header.appendChild(titleWrap);
+
+        const statusBadge = document.createElement("span");
+        statusBadge.className = "badge";
+        statusBadge.textContent = entry.approval_status;
+        header.appendChild(statusBadge);
+        card.appendChild(header);
+
+        if (entry.description) {
+          const desc = document.createElement("p");
+          desc.style.margin = "0.25rem 0 0.5rem";
+          desc.style.fontSize = "0.9rem";
+          desc.textContent = entry.description;
+          card.appendChild(desc);
+        }
+
+        // Editable classification & geographic info
+        const grid = document.createElement("div");
+        grid.className = "edit-grid";
+
+        const catWrap = document.createElement("div");
+        catWrap.className = "field";
+        const catLbl = document.createElement("label");
+        catLbl.textContent = "Category / Classification";
+        const catInput = document.createElement("input");
+        catInput.type = "text";
+        catInput.value = entry.category || "";
+        catInput.placeholder = "e.g. flood_warning, road_closure";
+        catWrap.appendChild(catLbl);
+        catWrap.appendChild(catInput);
+
+        const geoDescWrap = document.createElement("div");
+        geoDescWrap.className = "field";
+        const geoDescLbl = document.createElement("label");
+        geoDescLbl.textContent = "Geographic Description";
+        const geoDescInput = document.createElement("input");
+        geoDescInput.type = "text";
+        geoDescInput.value = entry.geographic_description || "";
+        geoDescInput.placeholder = "e.g. Lough Funshinagh, Co. Roscommon";
+        geoDescWrap.appendChild(geoDescLbl);
+        geoDescWrap.appendChild(geoDescInput);
+
+        const geomWrap = document.createElement("div");
+        geomWrap.className = "field";
+        const geomLbl = document.createElement("label");
+        geomLbl.textContent = "GeoJSON Geometry (WGS84, blank = null)";
+        const geomInput = document.createElement("textarea");
+        geomInput.rows = 2;
+        geomInput.value = entry.geometry ? JSON.stringify(entry.geometry) : "";
+        geomInput.placeholder = '{"type":"Point","coordinates":[-8.09,53.52]}';
+        geomWrap.appendChild(geomLbl);
+        geomWrap.appendChild(geomInput);
+
+        grid.appendChild(catWrap);
+        grid.appendChild(geoDescWrap);
+        grid.appendChild(geomWrap);
+        card.appendChild(grid);
+
+        const actions = document.createElement("div");
+        actions.className = "actions";
+
+        const saveBtn = document.createElement("button");
+        saveBtn.type = "button";
+        saveBtn.textContent = "Save Edits";
+        saveBtn.addEventListener("click", async () => {
+          let parsedGeometry = null;
+          const rawGeom = geomInput.value.trim();
+          if (rawGeom) {
+            try {
+              parsedGeometry = JSON.parse(rawGeom);
+            } catch {
+              showStatus("error", "Invalid GeoJSON syntax in geometry field.");
+              return;
+            }
+          }
+          const resp = await fetch("/pending/" + encodeURIComponent(entry.id), {
+            method: "PATCH",
+            headers: authHeaders(),
+            body: JSON.stringify({
+              category: catInput.value.trim() || null,
+              geographic_description: geoDescInput.value.trim() || null,
+              geometry: parsedGeometry,
+            }),
+          });
+          const data = await readJsonSafe(resp);
+          if (!resp.ok) {
+            showStatus("error", "Edit failed (" + resp.status + "): " + (data.detail || "error"));
+            return;
+          }
+          showStatus("info", "Updated pending entry " + entry.id);
+          await loadPending();
+        });
+
+        const approveBtn = document.createElement("button");
+        approveBtn.type = "button";
+        approveBtn.className = "success";
+        approveBtn.textContent = "Approve & Save to PostGIS";
+        approveBtn.addEventListener("click", () => approveIds([entry.id]));
+
+        const rejectBtn = document.createElement("button");
+        rejectBtn.type = "button";
+        rejectBtn.className = "danger";
+        rejectBtn.textContent = "Reject";
+        rejectBtn.addEventListener("click", () => rejectIds([entry.id]));
+
+        actions.appendChild(saveBtn);
+        actions.appendChild(approveBtn);
+        actions.appendChild(rejectBtn);
+        card.appendChild(actions);
+
+        const details = document.createElement("details");
+        details.style.marginTop = "0.5rem";
+        const summary = document.createElement("summary");
+        summary.style.cursor = "pointer";
+        summary.style.fontSize = "0.82rem";
+        summary.textContent = "Inspect Normalised JSON";
+        const pre = document.createElement("pre");
+        pre.textContent = JSON.stringify(entry, null, 2);
+        details.appendChild(summary);
+        details.appendChild(pre);
+        card.appendChild(details);
+
+        pendingList.appendChild(card);
+      }
+    }
+
+    async function approveIds(ids) {
+      if (ids.length === 0) {
+        showStatus("error", "Select at least one pending entry first.");
+        return;
+      }
+      const savedIds = [];
+      const errors = [];
+      for (const id of ids) {
+        const resp = await fetch("/pending/" + encodeURIComponent(id) + "/approve", {
+          method: "POST",
+          headers: authHeaders(),
+        });
+        const data = await readJsonSafe(resp);
+        if (resp.ok) {
+          savedIds.push(data.observation_id);
+          state.selectedIds.delete(id);
+        } else {
+          errors.push(id.slice(0, 8) + ": " + (data.detail || resp.status));
+        }
+      }
+      if (savedIds.length > 0 && errors.length === 0) {
+        showStatus("success", "Saved " + savedIds.length + " observation(s) to PostgreSQL/PostGIS: " + savedIds.join(", "));
+      } else if (savedIds.length > 0) {
+        showStatus("info", "Saved " + savedIds.length + " (" + savedIds.join(", ") + "); errors: " + errors.join(" | "));
+      } else {
+        showStatus("error", "Approval failed: " + errors.join(" | "));
+      }
+      await Promise.all([loadPending(), loadObservations(), loadHealth()]);
+    }
+
+    async function rejectIds(ids) {
+      if (ids.length === 0) {
+        showStatus("error", "Select at least one pending entry first.");
+        return;
+      }
+      let rejected = 0;
+      const errors = [];
+      for (const id of ids) {
+        const resp = await fetch("/pending/" + encodeURIComponent(id) + "/reject", {
+          method: "POST",
+          headers: authHeaders(),
+        });
+        const data = await readJsonSafe(resp);
+        if (resp.ok) {
+          rejected += 1;
+          state.selectedIds.delete(id);
+        } else {
+          errors.push(id.slice(0, 8) + ": " + (data.detail || resp.status));
+        }
+      }
+      if (errors.length === 0) {
+        showStatus("info", "Rejected " + rejected + " pending entry(ies). No database writes were made.");
+      } else {
+        showStatus("error", "Rejected " + rejected + "; errors: " + errors.join(" | "));
+      }
+      await loadPending();
+    }
+
+    document.getElementById("fetchForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const url = document.getElementById("feedUrl").value.trim();
+      const sourceName = document.getElementById("sourceName").value.trim() || null;
+      showStatus("info", "Fetching and parsing feed...");
+      const resp = await fetch("/feeds/fetch", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ url, source_name: sourceName }),
+      });
+      const data = await readJsonSafe(resp);
+      if (!resp.ok) {
+        showStatus("error", "Fetch failed (" + resp.status + "): " + (data.detail || "error"));
+        return;
+      }
+      showStatus(
+        "success",
+        "Fetched " + data.count + " " + data.feed_format.toUpperCase() + " entries into pending review queue (not yet persisted to PostgreSQL)."
+      );
+      await loadPending();
+    });
+
+    selectAllCheckbox.addEventListener("change", () => {
+      if (selectAllCheckbox.checked) {
+        for (const e of state.pending) state.selectedIds.add(e.id);
+      } else {
+        state.selectedIds.clear();
+      }
+      renderPending();
+    });
+
+    document.getElementById("approveSelectedBtn").addEventListener("click", () => {
+      approveIds(Array.from(state.selectedIds));
+    });
+    document.getElementById("rejectSelectedBtn").addEventListener("click", () => {
+      rejectIds(Array.from(state.selectedIds));
+    });
+    document.getElementById("refreshObsBtn").addEventListener("click", loadObservations);
+    document.getElementById("refreshAllBtn").addEventListener("click", async () => {
+      await Promise.all([loadHealth(), loadPending(), loadObservations()]);
+    });
+
+    // Initial load
+    Promise.all([loadHealth(), loadPending(), loadObservations()]);
+  </script>
+</body>
+</html>

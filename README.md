@@ -41,7 +41,9 @@ Domain Policies (policies/)          ──►   • 6 Timestamps & Temporal Mod
 ```
 
 ### Key Documentation
-- **[docs/GAME-MODE.md](docs/GAME-MODE.md):** CriticalLink Tactical Game Mode (all 5 modes, Real `EMSR718` Replay, Daily Challenge, local Galileo OSNMA audit, and 2-minute demo script).
+- **[docs/GAME-MODE.md](docs/GAME-MODE.md):** CriticalLink Tactical Game Mode (all 5 modes, Real `EMSR718` Replay, real OpenStreetMap Daily Challenge, local Galileo OSNMA audit, and 2-minute demo script).
+- **[docs/PITCH-DECK.md](docs/PITCH-DECK.md):** 3-minute CASSINI hackathon pitch deck, live demo runbook, and technical judge Q&A.
+- **[rss_gateway/README.md](rss_gateway/README.md):** Standalone human-in-the-loop RSS/Atom-to-PostGIS observation gateway (`rss_gateway/`).
 - **[docs/DEVELOPER-QUICKSTART.md](docs/DEVELOPER-QUICKSTART.md):** 5-minute Python SDK, CLI, and `curl` quickstart.
 - **[eip_sdk/README.md](eip_sdk/README.md):** Python Client SDK & CLI reference (`eip_sdk`).
 - **[docs/ENTERPRISE-INTEGRATION.md](docs/ENTERPRISE-INTEGRATION.md):** Architecture diagram, 7-step extension guide, and OpenAPI/GeoJSON/STAC/W3C PROV interoperability review.
