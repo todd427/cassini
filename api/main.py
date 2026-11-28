@@ -241,6 +241,169 @@ def create_app(
             return {"display_only": True, "baseline_water_extent": None, "landmarks": None}
         return json.loads(DEFAULT_CONTEXT_PATH.read_text(encoding="utf-8"))
 
+    # ------------------------------------------------------------------
+    # CriticalLink Synthetic Game Mode API (strictly isolated from active_store)
+    # ------------------------------------------------------------------
+
+    @application.get("/v1/game/missions", tags=["game"])
+    def get_game_missions() -> dict[str, Any]:
+        """List synthetic CriticalLink training missions (isolated from operational evidence)."""
+        from game.missions import list_missions
+
+        return {
+            "synthetic": True,
+            "operational_data_isolated": True,
+            "items": [m.model_dump(mode="json") for m in list_missions()],
+        }
+
+    @application.get("/v1/game/missions/{mission_id}", tags=["game"])
+    def get_game_mission(mission_id: str) -> dict[str, Any]:
+        """Return public briefing for a synthetic mission (ground truth withheld)."""
+        from game.missions import get_mission, to_public_mission
+
+        mission = get_mission(mission_id)
+        if mission is None:
+            raise HTTPException(
+                status_code=404,
+                detail={"error": "unknown_mission", "message": f"Mission '{mission_id}' not found."},
+            )
+        return to_public_mission(mission).model_dump(mode="json")
+
+    @application.post("/v1/game/missions/{mission_id}/inspect", tags=["game"])
+    def post_game_inspect(
+        mission_id: str,
+        payload: dict[str, Any],
+        response: Response,
+    ) -> dict[str, Any]:
+        """Inspect selected mission evidence and run isolated EIP assessment on candidate routes."""
+        from game.missions import get_mission
+        from game.models import InspectEvidenceRequest
+        from game.scoring import inspect_mission_evidence
+
+        mission = get_mission(mission_id)
+        if mission is None:
+            raise HTTPException(
+                status_code=404,
+                detail={"error": "unknown_mission", "message": f"Mission '{mission_id}' not found."},
+            )
+        try:
+            req = InspectEvidenceRequest.model_validate(payload)
+            result = inspect_mission_evidence(
+                mission=mission,
+                inspected_evidence_ids=req.inspected_evidence_ids,
+                engine=engine,
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={"error": "game_inspection_error", "message": str(exc)},
+            ) from exc
+
+        response.headers["X-EIP-Assessed-At"] = datetime.now(timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        return result.model_dump(mode="json")
+
+    @application.post("/v1/game/missions/{mission_id}/evaluate", tags=["game"])
+    def post_game_evaluate(
+        mission_id: str,
+        payload: dict[str, Any],
+        response: Response,
+    ) -> dict[str, Any]:
+        """Commit to a route and return deterministic weighted scoring + EIP debrief."""
+        from game.missions import get_mission
+        from game.models import EvaluateMissionRequest
+        from game.scoring import evaluate_mission_run
+
+        mission = get_mission(mission_id)
+        if mission is None:
+            raise HTTPException(
+                status_code=404,
+                detail={"error": "unknown_mission", "message": f"Mission '{mission_id}' not found."},
+            )
+        try:
+            req = EvaluateMissionRequest.model_validate(payload)
+            result = evaluate_mission_run(
+                mission=mission,
+                selected_route_id=req.selected_route_id,
+                inspected_evidence_ids=req.inspected_evidence_ids,
+                engine=engine,
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={"error": "game_evaluation_error", "message": str(exc)},
+            ) from exc
+
+        response.headers["X-EIP-Assessed-At"] = datetime.now(timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        return result.model_dump(mode="json")
+
+    # ------------------------------------------------------------------
+    # CriticalLink Tactical Multi-Leg + Active Verification API (/v1/game/tactical/*)
+    # ------------------------------------------------------------------
+
+    @application.get("/v1/game/tactical/missions", tags=["game"])
+    def get_tactical_missions() -> dict[str, Any]:
+        """List multi-leg tactical CriticalLink missions."""
+        from game.tactical_missions import list_tactical_missions
+
+        return {
+            "synthetic": True,
+            "operational_data_isolated": True,
+            "items": [m.model_dump(mode="json") for m in list_tactical_missions()],
+        }
+
+    @application.post("/v1/game/tactical/missions/{mission_id}/start", tags=["game"])
+    def post_tactical_start(mission_id: str, response: Response) -> dict[str, Any]:
+        """Start a fresh multi-leg tactical mission run."""
+        from game.tactical_engine import start_tactical_mission
+        from game.tactical_missions import get_tactical_mission
+
+        mission = get_tactical_mission(mission_id)
+        if mission is None:
+            raise HTTPException(
+                status_code=404,
+                detail={"error": "unknown_mission", "message": f"Mission '{mission_id}' not found."},
+            )
+        snap = start_tactical_mission(mission, engine=engine)
+        response.headers["X-EIP-Assessed-At"] = datetime.now(timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        return snap.model_dump(mode="json")
+
+    @application.post("/v1/game/tactical/missions/{mission_id}/action", tags=["game"])
+    def post_tactical_action(
+        mission_id: str,
+        payload: dict[str, Any],
+        response: Response,
+    ) -> dict[str, Any]:
+        """Execute a tactical action (stamp intel, deploy scout drone, drive road leg, or clock tick)."""
+        from game.tactical_engine import step_tactical_mission
+        from game.tactical_missions import get_tactical_mission
+        from game.tactical_models import TacticalActionRequest
+
+        mission = get_tactical_mission(mission_id)
+        if mission is None:
+            raise HTTPException(
+                status_code=404,
+                detail={"error": "unknown_mission", "message": f"Mission '{mission_id}' not found."},
+            )
+        try:
+            req = TacticalActionRequest.model_validate(payload)
+            snap = step_tactical_mission(mission, req, engine=engine)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={"error": "tactical_action_error", "message": str(exc)},
+            ) from exc
+
+        response.headers["X-EIP-Assessed-At"] = datetime.now(timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        return snap.model_dump(mode="json")
+
     return application
 
 

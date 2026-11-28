@@ -7,6 +7,11 @@ import type {
   HealthResponse,
   LocalMapContext,
 } from "../types/contract";
+import type {
+  TacticalActionRequest,
+  TacticalMissionListResponse,
+  TacticalSnapshotResponse,
+} from "../types/game";
 
 export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8000"
@@ -122,4 +127,49 @@ export async function fetchLocalMapContext(
   } catch {
     return null;
   }
+}
+
+export async function fetchTacticalMissions(
+  signal?: AbortSignal,
+): Promise<TacticalMissionListResponse> {
+  const res = await fetch(`${API_BASE_URL}/v1/game/tactical/missions`, { signal });
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as TacticalMissionListResponse;
+}
+
+export async function startTacticalMission(
+  missionId: string,
+  signal?: AbortSignal,
+): Promise<TacticalSnapshotResponse> {
+  const res = await fetch(
+    `${API_BASE_URL}/v1/game/tactical/missions/${encodeURIComponent(missionId)}/start`,
+    {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      signal,
+    },
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as TacticalSnapshotResponse;
+}
+
+export async function sendTacticalAction(
+  missionId: string,
+  payload: TacticalActionRequest,
+  signal?: AbortSignal,
+): Promise<TacticalSnapshotResponse> {
+  const res = await fetch(
+    `${API_BASE_URL}/v1/game/tactical/missions/${encodeURIComponent(missionId)}/action`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+      signal,
+    },
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as TacticalSnapshotResponse;
 }

@@ -13,6 +13,7 @@ import { EvidenceGraphView } from "./components/EvidenceGraphView";
 import { EvidenceMap } from "./components/EvidenceMap";
 import { EvidenceTimeline } from "./components/EvidenceTimeline";
 import { GalileoPanel } from "./components/GalileoPanel";
+import { GameWorkspace } from "./components/GameWorkspace";
 import {
   CLAIM_PRESETS,
   GALILEO_PRESETS,
@@ -32,6 +33,7 @@ import {
   type LocalMapContext,
 } from "./types/contract";
 
+type AppWorkspaceMode = "inspector" | "game";
 type InspectorDomain = "environmental" | "galileo";
 type ViewMode = "presentation" | "technical";
 type AssessmentTemporalMode = "retrospective" | "decision_time";
@@ -144,7 +146,26 @@ export function App() {
   const initialEnvPreset = CLAIM_PRESETS[0];
   const initialGalileoPreset = GALILEO_PRESETS[0];
 
+  const [workspaceMode, setWorkspaceMode] = useState<AppWorkspaceMode>(() => {
+    if (typeof window === "undefined") return "inspector";
+    const params = new URLSearchParams(window.location.search);
+    return params.get("mode") === "game" ? "game" : "inspector";
+  });
   const [domain, setDomain] = useState<InspectorDomain>("environmental");
+
+  const handleWorkspaceModeChange = (nextMode: AppWorkspaceMode) => {
+    setWorkspaceMode(nextMode);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (nextMode === "game") {
+        url.searchParams.set("mode", "game");
+      } else {
+        url.searchParams.delete("mode");
+        url.searchParams.delete("mission");
+      }
+      window.history.replaceState({}, "", url.toString());
+    }
+  };
   const [viewMode, setViewMode] = useState<ViewMode>("presentation");
   const [mockMode, setMockMode] = useState(false);
 
@@ -615,47 +636,70 @@ export function App() {
         </div>
 
         <div className="nav-switches">
-          <div className="domain-tabs" role="tablist" aria-label="Assessment domain">
+          <div className="view-tabs" role="group" aria-label="Application mode">
             <button
               type="button"
-              role="tab"
-              aria-selected={domain === "environmental"}
-              className={`domain-tab ${domain === "environmental" ? "domain-tab-active" : ""}`}
-              onClick={() => handleSwitchDomain("environmental")}
-              data-testid="tab-environmental"
+              className={`domain-tab ${workspaceMode === "inspector" ? "domain-tab-active" : ""}`}
+              onClick={() => handleWorkspaceModeChange("inspector")}
+              data-testid="mode-inspector"
             >
-              Environmental (Flood / Road)
+              Evidence Inspector
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={domain === "galileo"}
-              className={`domain-tab ${domain === "galileo" ? "domain-tab-active" : ""}`}
-              onClick={() => handleSwitchDomain("galileo")}
-              data-testid="tab-galileo"
+              className={`domain-tab ${workspaceMode === "game" ? "domain-tab-active" : ""}`}
+              onClick={() => handleWorkspaceModeChange("game")}
+              data-testid="mode-game"
             >
-              Galileo OSNMA (Nav Auth)
+              CriticalLink Game
             </button>
           </div>
 
-          <div className="view-tabs" role="group" aria-label="Interface detail level">
-            <button
-              type="button"
-              className={`domain-tab ${viewMode === "presentation" ? "domain-tab-active" : ""}`}
-              onClick={() => setViewMode("presentation")}
-              data-testid="view-presentation"
-            >
-              Presentation
-            </button>
-            <button
-              type="button"
-              className={`domain-tab ${viewMode === "technical" ? "domain-tab-active" : ""}`}
-              onClick={() => setViewMode("technical")}
-              data-testid="view-technical"
-            >
-              Technical Inspection
-            </button>
-          </div>
+          {workspaceMode === "inspector" && (
+            <>
+              <div className="domain-tabs" role="tablist" aria-label="Assessment domain">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={domain === "environmental"}
+                  className={`domain-tab ${domain === "environmental" ? "domain-tab-active" : ""}`}
+                  onClick={() => handleSwitchDomain("environmental")}
+                  data-testid="tab-environmental"
+                >
+                  Environmental (Flood / Road)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={domain === "galileo"}
+                  className={`domain-tab ${domain === "galileo" ? "domain-tab-active" : ""}`}
+                  onClick={() => handleSwitchDomain("galileo")}
+                  data-testid="tab-galileo"
+                >
+                  Galileo OSNMA (Nav Auth)
+                </button>
+              </div>
+
+              <div className="view-tabs" role="group" aria-label="Interface detail level">
+                <button
+                  type="button"
+                  className={`domain-tab ${viewMode === "presentation" ? "domain-tab-active" : ""}`}
+                  onClick={() => setViewMode("presentation")}
+                  data-testid="view-presentation"
+                >
+                  Presentation
+                </button>
+                <button
+                  type="button"
+                  className={`domain-tab ${viewMode === "technical" ? "domain-tab-active" : ""}`}
+                  onClick={() => setViewMode("technical")}
+                  data-testid="view-technical"
+                >
+                  Technical Inspection
+                </button>
+              </div>
+            </>
+          )}
         </div>
 
         <div className="header-badges" aria-label="Session context labels">
@@ -710,20 +754,24 @@ export function App() {
         </div>
       )}
 
-      {evidenceError && !mockMode && (
-        <div className="banner banner-error" role="alert" data-testid="api-error-banner">
-          <span>{evidenceError}</span>
-          <button
-            type="button"
-            className="btn-ghost"
-            onClick={() => void loadLiveEvidence()}
-          >
-            Retry API
-          </button>
-        </div>
-      )}
+      {workspaceMode === "game" ? (
+        <GameWorkspace mockMode={mockMode} />
+      ) : (
+        <>
+          {evidenceError && !mockMode && (
+            <div className="banner banner-error" role="alert" data-testid="api-error-banner">
+              <span>{evidenceError}</span>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => void loadLiveEvidence()}
+              >
+                Retry API
+              </button>
+            </div>
+          )}
 
-      {/* 5-Second Executive Summary Hero */}
+          {/* 5-Second Executive Summary Hero */}
       <section
         className={`exec-hero exec-tone-${statusMeta?.tone ?? "muted"}`}
         aria-label="Executive assessment overview"
@@ -1301,26 +1349,28 @@ export function App() {
       </main>
 
       {/* Full-Width Interactive Visualisation Band: Domain-Independent Evidence Graph + Temporal Timeline */}
-      <section className="visualisation-band" aria-label="Evidence graph and temporal integrity">
-        <EvidenceGraphView graph={evidenceGraph} />
+          <section className="visualisation-band" aria-label="Evidence graph and temporal integrity">
+            <EvidenceGraphView graph={evidenceGraph} />
 
-        <EvidenceTimeline
-          claimedAt={claimedAt}
-          assessmentMode={assessmentMode}
-          decisionTime={decisionTime}
-          assessedAt={assessedAtHeader}
-          evidenceItems={activeEvidenceItems}
-          assessment={assessment}
-          policyWindowHours={domain === "galileo" ? 1 : 24}
-          policyWindowNote={
-            domain === "galileo"
-              ? "1-hour navigation-message freshness policy window (demonstration parameter)"
-              : "24-hour flood observation relevance window (demonstration policy — NOT a validated safety threshold)"
-          }
-          onModeChange={handleTemporalModeChange}
-          onDecisionTimeChange={setDecisionTime}
-        />
-      </section>
+            <EvidenceTimeline
+              claimedAt={claimedAt}
+              assessmentMode={assessmentMode}
+              decisionTime={decisionTime}
+              assessedAt={assessedAtHeader}
+              evidenceItems={activeEvidenceItems}
+              assessment={assessment}
+              policyWindowHours={domain === "galileo" ? 1 : 24}
+              policyWindowNote={
+                domain === "galileo"
+                  ? "1-hour navigation-message freshness policy window (demonstration parameter)"
+                  : "24-hour flood observation relevance window (demonstration policy — NOT a validated safety threshold)"
+              }
+              onModeChange={handleTemporalModeChange}
+              onDecisionTimeChange={setDecisionTime}
+            />
+          </section>
+        </>
+      )}
 
       <footer className="disclaimer-footer">
         Evidence Integrity Platform (v0.5.0) — Independent evidence consistency, provenance graph &amp; cryptographic navigation-message verification infrastructure.

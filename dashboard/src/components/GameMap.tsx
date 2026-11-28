@@ -1,0 +1,953 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import maplibregl, { type GeoJSONSource, type StyleSpecification } from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import type { TacticalSnapshotResponse } from "../types/game";
+
+interface MapToast {
+  id: number;
+  tone: "info" | "warning" | "hazard" | "verified";
+  text: string;
+}
+
+interface GameMapProps {
+  snapshot: TacticalSnapshotResponse;
+  busy: boolean;
+  droneScanEdgeId: string | null;
+  mapToast: MapToast | null;
+  onDriveEdge: (edgeId: string) => void;
+  onFocusEdge: (edgeId: string) => void;
+  onSelectUnit: (unitId: string) => void;
+}
+
+type BoundsTuple = [[number, number], [number, number]];
+
+function buildGameGraticule(): GeoJSON.FeatureCollection {
+  const features: GeoJSON.Feature[] = [];
+  for (let lon = -8.6; lon <= -6.7; lon += 0.02) {
+    features.push({
+      type: "Feature",
+      properties: {},
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [Number(lon.toFixed(3)), 52.7],
+          [Number(lon.toFixed(3)), 54.5],
+        ],
+      },
+    });
+  }
+  for (let lat = 52.7; lat <= 54.5; lat += 0.02) {
+    features.push({
+      type: "Feature",
+      properties: {},
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [-8.6, Number(lat.toFixed(3))],
+          [-6.7, Number(lat.toFixed(3))],
+        ],
+      },
+    });
+  }
+  return { type: "FeatureCollection", features };
+}
+
+function buildTacticalStyle(enableOsmTiles: boolean): StyleSpecification {
+  const sources: StyleSpecification["sources"] = {
+    graticule: { type: "geojson", data: buildGameGraticule() },
+    coverage: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+    flood: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+    "edges-all": { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+    "edges-traversed": { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+    "edges-reachable": { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+    "edges-focused": { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+    nodes: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+    "intel-points": { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+  };
+
+  const layers: StyleSpecification["layers"] = [
+    {
+      id: "canvas-bg",
+      type: "background",
+      paint: { "background-color": "#09111c" },
+    },
+  ];
+
+  if (enableOsmTiles) {
+    sources["osm-raster"] = {
+      type: "raster",
+      tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+      tileSize: 256,
+      attribution: "© OpenStreetMap contributors",
+    };
+    layers.push({
+      id: "osm-basemap",
+      type: "raster",
+      source: "osm-raster",
+      paint: {
+        "raster-opacity": 0.34,
+        "raster-saturation": -0.82,
+        "raster-brightness-max": 0.65,
+      },
+    });
+  }
+
+  layers.push(
+    {
+      id: "graticule-lines",
+      type: "line",
+      source: "graticule",
+      paint: {
+        "line-color": "#1a293d",
+        "line-width": 1,
+        "line-opacity": enableOsmTiles ? 0.25 : 0.72,
+      },
+    },
+    {
+      id: "coverage-fill",
+      type: "fill",
+      source: "coverage",
+      paint: {
+        "fill-color": "#64748b",
+        "fill-opacity": 0.1,
+      },
+    },
+    {
+      id: "coverage-outline",
+      type: "line",
+      source: "coverage",
+      paint: {
+        "line-color": "#94a3b8",
+        "line-width": 1.6,
+        "line-dasharray": [4, 3],
+      },
+    },
+    {
+      id: "flood-fill",
+      type: "fill",
+      source: "flood",
+      paint: {
+        "fill-color": [
+          "match",
+          ["get", "tone"],
+          "debrief",
+          "#f43f5e",
+          "stale",
+          "#64748b",
+          "#0ea5e9",
+        ],
+        "fill-opacity": [
+          "match",
+          ["get", "tone"],
+          "debrief",
+          0.32,
+          "stale",
+          0.18,
+          0.46,
+        ],
+      },
+    },
+    {
+      id: "flood-outline",
+      type: "line",
+      source: "flood",
+      paint: {
+        "line-color": [
+          "match",
+          ["get", "tone"],
+          "debrief",
+          "#fb7185",
+          "stale",
+          "#94a3b8",
+          "#38bdf8",
+        ],
+        "line-width": 2.2,
+      },
+    },
+    {
+      id: "edges-casing-line",
+      type: "line",
+      source: "edges-all",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": "#04080f",
+        "line-width": 7.5,
+        "line-opacity": 0.9,
+      },
+    },
+    {
+      id: "edges-all-line",
+      type: "line",
+      source: "edges-all",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": [
+          "case",
+          ["==", ["get", "discovered_hazard"], "shallow_flood"],
+          "#fbbf24",
+          ["==", ["get", "discovered_hazard"], "flooded"],
+          "#f43f5e",
+          ["==", ["get", "discovered_hazard"], "washed_out"],
+          "#f43f5e",
+          ["==", ["get", "discovered_hazard"], "closed_bridge"],
+          "#f43f5e",
+          ["==", ["get", "eip_status"], "potential_conflict"],
+          "#f59e0b",
+          ["==", ["get", "eip_status"], "no_mapped_overlap"],
+          "#60a5fa",
+          "#475569",
+        ],
+        "line-width": 3.5,
+        "line-opacity": 0.85,
+        "line-dasharray": [2, 1.5],
+      },
+    },
+    {
+      id: "edges-reachable-casing",
+      type: "line",
+      source: "edges-reachable",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": "#38bdf8",
+        "line-width": 9,
+        "line-opacity": 0.22,
+      },
+    },
+    {
+      id: "edges-reachable-line",
+      type: "line",
+      source: "edges-reachable",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": [
+          "case",
+          ["==", ["get", "discovered_hazard"], "shallow_flood"],
+          "#fbbf24",
+          ["==", ["get", "discovered_hazard"], "flooded"],
+          "#fb7185",
+          ["==", ["get", "discovered_hazard"], "washed_out"],
+          "#fb7185",
+          ["==", ["get", "discovered_hazard"], "closed_bridge"],
+          "#fb7185",
+          ["==", ["get", "eip_status"], "potential_conflict"],
+          "#fbbf24",
+          ["==", ["get", "eip_status"], "no_mapped_overlap"],
+          "#38bdf8",
+          "#cbd5e1",
+        ],
+        "line-width": 5,
+      },
+    },
+    {
+      id: "edges-traversed-line",
+      type: "line",
+      source: "edges-traversed",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": "#7dd3fc",
+        "line-width": 4.5,
+        "line-opacity": 0.95,
+      },
+    },
+    {
+      id: "edges-focused-line",
+      type: "line",
+      source: "edges-focused",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": "#e0f2fe",
+        "line-width": 2,
+        "line-opacity": 0.9,
+      },
+    },
+    {
+      id: "intel-points-layer",
+      type: "circle",
+      source: "intel-points",
+      paint: {
+        "circle-radius": 6.5,
+        "circle-color": [
+          "match",
+          ["get", "category"],
+          "official_notice",
+          "#f43f5e",
+          "social_media",
+          "#f59e0b",
+          "eyewitness_report",
+          "#f59e0b",
+          "#c084fc",
+        ],
+        "circle-stroke-color": "#09111c",
+        "circle-stroke-width": 2,
+      },
+    },
+    {
+      id: "nodes-layer",
+      type: "circle",
+      source: "nodes",
+      paint: {
+        "circle-radius": [
+          "case",
+          ["==", ["get", "is_current"], true],
+          10,
+          ["==", ["get", "is_sos_active"], true],
+          10,
+          ["==", ["get", "is_reachable_target"], true],
+          8.5,
+          ["==", ["get", "role"], "destination"],
+          9.5,
+          6,
+        ],
+        "circle-color": [
+          "case",
+          ["==", ["get", "is_current"], true],
+          "#38bdf8",
+          ["==", ["get", "is_sos_active"], true],
+          "#f43f5e",
+          ["==", ["get", "role"], "destination"],
+          "#fbbf24",
+          ["==", ["get", "is_reachable_target"], true],
+          "#e0f2fe",
+          ["==", ["get", "visited"], true],
+          "#7dd3fc",
+          "#334155",
+        ],
+        "circle-stroke-color": "#09111c",
+        "circle-stroke-width": 2.5,
+      },
+    },
+  );
+
+  return { version: 8, sources, layers };
+}
+
+function computeNetworkBounds(snapshot: TacticalSnapshotResponse): BoundsTuple {
+  let minLon = Infinity;
+  let minLat = Infinity;
+  let maxLon = -Infinity;
+  let maxLat = -Infinity;
+
+  for (const n of snapshot.nodes) {
+    minLon = Math.min(minLon, n.coordinates[0]);
+    maxLon = Math.max(maxLon, n.coordinates[0]);
+    minLat = Math.min(minLat, n.coordinates[1]);
+    maxLat = Math.max(maxLat, n.coordinates[1]);
+  }
+  return [
+    [minLon - 0.015, minLat - 0.012],
+    [maxLon + 0.015, maxLat + 0.012],
+  ];
+}
+
+function interpolateAlongLine(coords: [number, number][], t: number): [number, number] {
+  if (coords.length === 0) return [0, 0];
+  if (coords.length === 1 || t <= 0) return coords[0];
+  if (t >= 1) return coords[coords.length - 1];
+
+  const totalSegs = coords.length - 1;
+  const scaled = t * totalSegs;
+  const idx = Math.min(totalSegs - 1, Math.floor(scaled));
+  const localT = scaled - idx;
+  const a = coords[idx];
+  const b = coords[idx + 1];
+  return [a[0] + (b[0] - a[0]) * localT, a[1] + (b[1] - a[1]) * localT];
+}
+
+export function GameMap({
+  snapshot,
+  busy,
+  droneScanEdgeId,
+  mapToast,
+  onDriveEdge,
+  onFocusEdge,
+  onSelectUnit,
+}: GameMapProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const labelMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const unitMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const droneMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const animFrameRef = useRef<number | null>(null);
+  const droneAnimRef = useRef<number | null>(null);
+
+  const onDriveRef = useRef(onDriveEdge);
+  const onFocusRef = useRef(onFocusEdge);
+  const onSelectUnitRef = useRef(onSelectUnit);
+  const snapshotRef = useRef(snapshot);
+  const busyRef = useRef(busy);
+  onDriveRef.current = onDriveEdge;
+  onFocusRef.current = onFocusEdge;
+  onSelectUnitRef.current = onSelectUnit;
+  snapshotRef.current = snapshot;
+  busyRef.current = busy;
+
+  const [mapReady, setMapReady] = useState(false);
+  const [mapError, setMapError] = useState<string | null>(null);
+  const [enableOsmTiles, setEnableOsmTiles] = useState(false);
+  const [enableWeatherFx, setEnableWeatherFx] = useState(true);
+  const [shaking, setShaking] = useState(false);
+
+  const bounds = useMemo(() => computeNetworkBounds(snapshot), [snapshot.mission_id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+    setMapReady(false);
+    setMapError(null);
+
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        style: buildTacticalStyle(enableOsmTiles),
+        center: [
+          (bounds[0][0] + bounds[1][0]) / 2,
+          (bounds[0][1] + bounds[1][1]) / 2,
+        ],
+        zoom: 12,
+        attributionControl: false,
+      });
+    } catch (err) {
+      setMapError(err instanceof Error ? err.message : "Unable to initialise MapLibre canvas.");
+      return;
+    }
+
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+
+    map.on("load", () => {
+      mapRef.current = map;
+      setMapReady(true);
+      map.fitBounds(bounds, { padding: 48, duration: 0, maxZoom: 13.5 });
+    });
+
+    map.on("click", "edges-reachable-line", (e) => {
+      if (busyRef.current) return;
+      const edgeId = e.features?.[0]?.properties?.edge_id;
+      if (typeof edgeId === "string") {
+        onDriveRef.current(edgeId);
+      }
+    });
+
+    map.on("click", "edges-all-line", (e) => {
+      const edgeId = e.features?.[0]?.properties?.edge_id;
+      if (typeof edgeId === "string") {
+        onFocusRef.current(edgeId);
+      }
+    });
+
+    map.on("click", "nodes-layer", (e) => {
+      if (busyRef.current) return;
+      const nodeId = e.features?.[0]?.properties?.node_id;
+      if (typeof nodeId !== "string") return;
+      const snap = snapshotRef.current;
+      const connecting = snap.edges.find(
+        (ed) =>
+          snap.reachable_edge_ids.includes(ed.id) &&
+          ((ed.from_node === snap.state.current_node_id && ed.to_node === nodeId) ||
+            (ed.to_node === snap.state.current_node_id && ed.from_node === nodeId)),
+      );
+      if (connecting) {
+        onDriveRef.current(connecting.id);
+      }
+    });
+
+    for (const layerId of ["edges-reachable-line", "nodes-layer", "edges-all-line"]) {
+      map.on("mouseenter", layerId, () => {
+        map.getCanvas().style.cursor = "pointer";
+      });
+      map.on("mouseleave", layerId, () => {
+        map.getCanvas().style.cursor = "";
+      });
+    }
+
+    return () => {
+      if (animFrameRef.current !== null) cancelAnimationFrame(animFrameRef.current);
+      if (droneAnimRef.current !== null) cancelAnimationFrame(droneAnimRef.current);
+      for (const mk of labelMarkersRef.current) mk.remove();
+      labelMarkersRef.current = [];
+      for (const mk of unitMarkersRef.current.values()) mk.remove();
+      unitMarkersRef.current.clear();
+      droneMarkerRef.current?.remove();
+      droneMarkerRef.current = null;
+      map.remove();
+      mapRef.current = null;
+    };
+  }, [enableOsmTiles]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Micro-shake the tactical map stage when a vehicle hits a hazard
+  useEffect(() => {
+    if (!snapshot.last_move?.hit_hazard) return;
+    setShaking(true);
+    const t = window.setTimeout(() => setShaking(false), 520);
+    return () => window.clearTimeout(t);
+  }, [snapshot.last_move, snapshot.state.hazard_hits]);
+
+  // Animated Scout Drone flyover sweep across scanned corridor
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || !droneScanEdgeId) return;
+    const edge = snapshot.edges.find((e) => e.id === droneScanEdgeId);
+    if (!edge || edge.geometry.coordinates.length < 2) return;
+
+    if (droneAnimRef.current !== null) {
+      cancelAnimationFrame(droneAnimRef.current);
+    }
+    droneMarkerRef.current?.remove();
+
+    const el = document.createElement("div");
+    el.className = "drone-sweep-marker";
+    el.innerHTML = `<span class="drone-radar-ring"></span><span class="drone-glyph">✦</span>`;
+    const coords = edge.geometry.coordinates as [number, number][];
+    const marker = new maplibregl.Marker({ element: el, anchor: "center" })
+      .setLngLat(coords[0])
+      .addTo(map);
+    droneMarkerRef.current = marker;
+
+    const startTs = performance.now();
+    const durationMs = 700;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startTs) / durationMs);
+      marker.setLngLat(interpolateAlongLine(coords, t));
+      if (t < 1) {
+        droneAnimRef.current = requestAnimationFrame(step);
+      } else {
+        window.setTimeout(() => {
+          marker.remove();
+          if (droneMarkerRef.current === marker) droneMarkerRef.current = null;
+        }, 260);
+        droneAnimRef.current = null;
+      }
+    };
+    droneAnimRef.current = requestAnimationFrame(step);
+  }, [droneScanEdgeId, mapReady]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    map.fitBounds(bounds, { padding: 48, duration: 350, maxZoom: 13.5 });
+  }, [snapshot.mission_id, bounds, mapReady]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    const coverageFeatures: GeoJSON.Feature[] = [];
+    const floodFeatures: GeoJSON.Feature[] = [];
+    const intelPointFeatures: GeoJSON.Feature[] = [];
+
+    for (const d of snapshot.dispatches) {
+      const ev = d.evidence_record;
+      if (ev?.coverage) {
+        coverageFeatures.push({
+          type: "Feature",
+          properties: { id: d.id },
+          geometry: ev.coverage as GeoJSON.Geometry,
+        });
+      }
+      if (
+        ev?.geometry &&
+        (ev.geometry.type === "Polygon" || ev.geometry.type === "MultiPolygon")
+      ) {
+        const isStale = d.raw_observed_at
+          ? Math.abs(Date.parse(snapshot.mission_time_utc) - Date.parse(d.raw_observed_at)) /
+              36e5 >
+            24
+          : false;
+        floodFeatures.push({
+          type: "Feature",
+          properties: { id: d.id, tone: isStale ? "stale" : "fresh" },
+          geometry: ev.geometry as GeoJSON.Geometry,
+        });
+      }
+      if (ev?.geometry && ev.geometry.type === "Point") {
+        intelPointFeatures.push({
+          type: "Feature",
+          properties: { id: d.id, title: d.title, category: d.category },
+          geometry: ev.geometry as GeoJSON.Geometry,
+        });
+      }
+      if (d.overlay_geometry && d.overlay_geometry.type === "Point") {
+        intelPointFeatures.push({
+          type: "Feature",
+          properties: { id: d.id, title: d.title, category: d.category },
+          geometry: d.overlay_geometry as GeoJSON.Geometry,
+        });
+      }
+    }
+
+    if (snapshot.debrief?.true_flood_geometry && floodFeatures.length === 0) {
+      floodFeatures.push({
+        type: "Feature",
+        properties: { id: "debrief-true-flood", tone: "debrief" },
+        geometry: snapshot.debrief.true_flood_geometry as GeoJSON.Geometry,
+      });
+    }
+
+    const reachableSet = new Set(snapshot.reachable_edge_ids);
+    const traversedSet = new Set(snapshot.state.traversed_edge_ids);
+    const visitedSet = new Set(snapshot.state.visited_node_ids);
+
+    const activeSosByNode = new Map(
+      snapshot.distress_calls
+        .filter((c) => c.status === "active")
+        .map((c) => [c.target_node_id, c]),
+    );
+
+    const allEdgeFeatures: GeoJSON.Feature[] = snapshot.edges.map((ed) => ({
+      type: "Feature",
+      properties: {
+        edge_id: ed.id,
+        eip_status: ed.eip_status,
+        discovered_hazard: ed.discovered_hazard ?? "",
+      },
+      geometry: ed.geometry as GeoJSON.Geometry,
+    }));
+
+    const reachableFeatures = allEdgeFeatures.filter((f) =>
+      reachableSet.has(String(f.properties?.edge_id)),
+    );
+    const traversedFeatures = allEdgeFeatures.filter((f) =>
+      traversedSet.has(String(f.properties?.edge_id)),
+    );
+    const focusedFeatures = allEdgeFeatures.filter(
+      (f) => String(f.properties?.edge_id) === snapshot.focused_edge_id,
+    );
+
+    const reachableTargets = new Set<string>();
+    for (const ed of snapshot.edges) {
+      if (!reachableSet.has(ed.id)) continue;
+      if (ed.from_node === snapshot.state.current_node_id) reachableTargets.add(ed.to_node);
+      if (ed.to_node === snapshot.state.current_node_id) reachableTargets.add(ed.from_node);
+    }
+
+    const nodeFeatures: GeoJSON.Feature[] = snapshot.nodes.map((n) => ({
+      type: "Feature",
+      properties: {
+        node_id: n.id,
+        label: n.label,
+        role: n.role,
+        is_current: n.id === snapshot.state.current_node_id,
+        is_sos_active: activeSosByNode.has(n.id),
+        is_reachable_target: reachableTargets.has(n.id),
+        visited: visitedSet.has(n.id),
+      },
+      geometry: { type: "Point", coordinates: n.coordinates },
+    }));
+
+    (map.getSource("coverage") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: coverageFeatures,
+    });
+    (map.getSource("flood") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: floodFeatures,
+    });
+    (map.getSource("edges-all") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: allEdgeFeatures,
+    });
+    (map.getSource("edges-reachable") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: reachableFeatures,
+    });
+    (map.getSource("edges-traversed") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: traversedFeatures,
+    });
+    (map.getSource("edges-focused") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: focusedFeatures,
+    });
+    (map.getSource("nodes") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: nodeFeatures,
+    });
+    (map.getSource("intel-points") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: intelPointFeatures,
+    });
+
+    // Junction, SOS Beacon & Hazard Labels
+    for (const mk of labelMarkersRef.current) mk.remove();
+    labelMarkersRef.current = [];
+
+    const isCoordinator = snapshot.distress_calls.length > 0;
+    const isEvacuation = snapshot.evac_groups.length > 0;
+    const evacByNode = new Map(
+      snapshot.evac_groups.filter((g) => g.remaining_count > 0).map((g) => [g.node_id, g]),
+    );
+    const shelterByNode = new Map(snapshot.shelters.map((s) => [s.node_id, s]));
+
+    for (const n of snapshot.nodes) {
+      const el = document.createElement("div");
+      const sos = activeSosByNode.get(n.id);
+      const evac = evacByNode.get(n.id);
+      const shelter = shelterByNode.get(n.id);
+      const isSingleTarget = !isCoordinator && !isEvacuation && n.id === snapshot.destination_node_id;
+      const isReachable = reachableTargets.has(n.id);
+
+      if (sos) {
+        el.className = "map-landmark-label landmark-sos";
+        el.textContent = `${sos.code}: ${n.label}`;
+
+        const pulseEl = document.createElement("div");
+        pulseEl.className = "sos-pulse-ring";
+        const pulseMarker = new maplibregl.Marker({ element: pulseEl, anchor: "center" })
+          .setLngLat(n.coordinates)
+          .addTo(map);
+        labelMarkersRef.current.push(pulseMarker);
+      } else if (evac) {
+        el.className = "map-landmark-label landmark-sos";
+        el.textContent = `${evac.requires_accessible ? "♿" : "👥"} ${evac.remaining_count} waiting · ${n.label}`;
+
+        const pulseEl = document.createElement("div");
+        pulseEl.className = "sos-pulse-ring";
+        const pulseMarker = new maplibregl.Marker({ element: pulseEl, anchor: "center" })
+          .setLngLat(n.coordinates)
+          .addTo(map);
+        labelMarkersRef.current.push(pulseMarker);
+      } else if (shelter) {
+        const isFull = shelter.occupied >= shelter.capacity;
+        el.className = `map-landmark-label ${isFull ? "landmark-target" : "landmark-water"}`;
+        el.textContent = `🏠 ${n.label} (${shelter.occupied}/${shelter.capacity}${isFull ? " FULL" : ""})`;
+      } else if (isSingleTarget) {
+        el.className = "map-landmark-label landmark-target";
+        el.textContent = `TARGET: ${n.label}`;
+      } else {
+        el.className = `map-landmark-label ${
+          isReachable ? "landmark-route-selected" : "landmark-route"
+        }`;
+        el.textContent = n.label;
+      }
+
+      const marker = new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, -11] })
+        .setLngLat(n.coordinates)
+        .addTo(map);
+      labelMarkersRef.current.push(marker);
+    }
+
+    for (const ed of snapshot.edges) {
+      if (!ed.discovered_hazard && !ed.drone_verified) continue;
+      const mid = ed.geometry.coordinates[Math.floor(ed.geometry.coordinates.length / 2)];
+      if (!mid || mid.length < 2) continue;
+      const el = document.createElement("div");
+      const isShallow = ed.discovered_hazard === "shallow_flood";
+      const isHaz = ed.discovered_hazard && ed.discovered_hazard !== "clear";
+      el.className = `map-landmark-label ${
+        isShallow ? "landmark-target" : isHaz ? "landmark-closure" : "landmark-water"
+      }`;
+      el.textContent = isShallow
+        ? "≈ SHALLOW (4×4 ONLY)"
+        : isHaz
+          ? `⚠ ${ed.discovered_hazard?.replace("_", " ").toUpperCase()}`
+          : "✦ DRONE CLEAR";
+      const marker = new maplibregl.Marker({ element: el, anchor: "center" })
+        .setLngLat([mid[0], mid[1]])
+        .addTo(map);
+      labelMarkersRef.current.push(marker);
+    }
+
+    // Render all units (single primary convoy OR multi-unit Coordinator fleet!)
+    const nodeMap = new Map(snapshot.nodes.map((n) => [n.id, n]));
+    const unitsToRender =
+      snapshot.state.units.length > 0
+        ? snapshot.state.units.map((u) => ({
+            id: u.id,
+            icon: u.icon,
+            name: u.name,
+            nodeId: u.current_node_id,
+            isActive: u.id === snapshot.state.active_unit_id,
+          }))
+        : [
+            {
+              id: "primary",
+              icon: "🚐",
+              name: snapshot.vehicle_name,
+              nodeId: snapshot.state.current_node_id,
+              isActive: true,
+            },
+          ];
+
+    const keepIds = new Set(unitsToRender.map((u) => u.id));
+    for (const [id, mk] of unitMarkersRef.current.entries()) {
+      if (!keepIds.has(id)) {
+        mk.remove();
+        unitMarkersRef.current.delete(id);
+      }
+    }
+
+    if (animFrameRef.current !== null) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    }
+
+    for (const u of unitsToRender) {
+      const node = nodeMap.get(u.nodeId);
+      if (!node) continue;
+
+      let marker = unitMarkersRef.current.get(u.id);
+      if (!marker) {
+        const el = document.createElement("div");
+        el.className = "convoy-marker";
+        el.title = u.name;
+        el.innerHTML = `<span class="convoy-dot">${u.icon}</span>`;
+        if (u.id !== "primary") {
+          el.style.cursor = "pointer";
+          el.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            if (!busyRef.current) onSelectUnitRef.current(u.id);
+          });
+        }
+        marker = new maplibregl.Marker({ element: el, anchor: "center" })
+          .setLngLat(node.coordinates)
+          .addTo(map);
+        unitMarkersRef.current.set(u.id, marker);
+      }
+
+      const el = marker.getElement();
+      el.classList.toggle("convoy-marker-standby", !u.isActive);
+      el.classList.remove("convoy-marker-hit");
+
+      const movedThisUnit =
+        snapshot.last_move &&
+        ((snapshot.last_move.unit_id === null && u.id === "primary") ||
+          snapshot.last_move.unit_id === u.id);
+
+      if (movedThisUnit && snapshot.last_move && snapshot.last_move.coordinates.length >= 2) {
+        const coords = snapshot.last_move.coordinates;
+        const hitHazard = snapshot.last_move.hit_hazard;
+        const durationMs = hitHazard ? 760 : 600;
+        const startTs = performance.now();
+        el.classList.toggle("convoy-marker-hit", hitHazard);
+        const animMarker = marker;
+        const finalCoords = node.coordinates;
+
+        const step = (now: number) => {
+          const rawT = Math.min(1, (now - startTs) / durationMs);
+          const pathT = hitHazard
+            ? rawT < 0.5
+              ? rawT * 1.15
+              : (1 - rawT) * 1.15
+            : rawT;
+          const pos = interpolateAlongLine(coords, Math.max(0, Math.min(1, pathT)));
+          animMarker.setLngLat(pos);
+          if (rawT < 1) {
+            animFrameRef.current = requestAnimationFrame(step);
+          } else {
+            animMarker.setLngLat(finalCoords);
+            el.classList.remove("convoy-marker-hit");
+            animFrameRef.current = null;
+          }
+        };
+        animFrameRef.current = requestAnimationFrame(step);
+      } else {
+        marker.setLngLat(node.coordinates);
+      }
+    }
+  }, [snapshot, mapReady]);
+
+  return (
+    <section
+      className="map-panel"
+      aria-label="Interactive CriticalLink tactical road network map"
+      data-testid="game-map"
+    >
+      <div className="map-toolbar">
+        <div className="map-toggles">
+          <span className="pill pill-synthetic">SYNTHETIC TACTICAL MAP</span>
+          <span className="pill pill-replay" data-testid="map-storm-phase">
+            {snapshot.storm_phase_label}
+          </span>
+          <label className="chip-toggle">
+            <input
+              type="checkbox"
+              checked={enableWeatherFx}
+              onChange={(e) => setEnableWeatherFx(e.target.checked)}
+            />
+            <span>Storm FX</span>
+          </label>
+          <label className="chip-toggle">
+            <input
+              type="checkbox"
+              checked={enableOsmTiles}
+              onChange={(e) => setEnableOsmTiles(e.target.checked)}
+            />
+            <span>Online OSM basemap</span>
+          </label>
+        </div>
+        <div className="map-actions">
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() =>
+              mapRef.current?.fitBounds(bounds, { padding: 48, duration: 350, maxZoom: 13.5 })
+            }
+          >
+            Reset View
+          </button>
+        </div>
+      </div>
+
+      <div className={`map-stage ${shaking ? "map-stage-shake" : ""}`}>
+        {mapError ? (
+          <div className="map-fallback">
+            <p>Map canvas unavailable: {mapError}</p>
+          </div>
+        ) : (
+          <div ref={containerRef} className="map-canvas" />
+        )}
+
+        {enableWeatherFx && (
+          <div
+            className={`storm-fx-layer storm-phase-${snapshot.storm_phase}`}
+            aria-hidden="true"
+            data-testid="storm-fx-overlay"
+          />
+        )}
+
+        {mapToast && (
+          <div
+            key={mapToast.id}
+            className={`map-toast map-toast-${mapToast.tone}`}
+            role="status"
+            data-testid="map-tactical-toast"
+          >
+            {mapToast.text}
+          </div>
+        )}
+
+        <div className="map-overlay-banner map-overlay-bottom">
+          <strong>Click glowing next-hop roads or junctions on the map to drive.</strong>
+          {snapshot.state.units.length > 1
+            ? " Click any unit marker (🚐 or 🚒) or fleet card to switch active vehicle."
+            : " Flood polygons expand as the storm phase escalates — verify intel or fly your Scout Drone!"}
+        </div>
+      </div>
+
+      <div className="map-footer">
+        <div className="map-legend">
+          <span className="legend-item">
+            <span className="swatch swatch-flood" />
+            <span>Accepted Flood Layer</span>
+          </span>
+          <span className="legend-item">
+            <span className="swatch swatch-coverage" />
+            <span>Satellite Swath</span>
+          </span>
+          <span className="legend-item">
+            <span className="swatch swatch-claim" style={{ background: "#f59e0b" }} />
+            <span>Potential Conflict / Shallow</span>
+          </span>
+          <span className="legend-item">
+            <span className="swatch swatch-claim" style={{ background: "#60a5fa" }} />
+            <span>No Mapped Overlap (Not Proof of Safety)</span>
+          </span>
+          <span className="legend-item">
+            <span className="swatch swatch-claim" style={{ background: "#f43f5e" }} />
+            <span>Discovered Hazard / SOS</span>
+          </span>
+        </div>
+        <span>{snapshot.location_label}</span>
+      </div>
+    </section>
+  );
+}

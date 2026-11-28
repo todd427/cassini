@@ -29,7 +29,7 @@ dev = [
 eip-cli = "eip_sdk.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["core*", "policies*", "api*", "connectors*", "eip_sdk*"]
+include = ["core*", "policies*", "api*", "connectors*", "eip_sdk*", "game*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
