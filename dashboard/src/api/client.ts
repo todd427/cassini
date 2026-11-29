@@ -173,3 +173,38 @@ export async function sendTacticalAction(
   if (!res.ok) throw await parseErrorResponse(res);
   return (await res.json()) as TacticalSnapshotResponse;
 }
+
+export interface SelfCheckItem {
+  id: string;
+  pillar: "integrity" | "cryptography" | "invariants" | "isolation";
+  pillar_label: string;
+  title: string;
+  status: "pass" | "fail";
+  synthetic: boolean;
+  duration_ms: number;
+  summary: string;
+  details: Record<string, unknown>;
+}
+
+export interface SelfCheckReport {
+  verified_at_utc: string;
+  overall_status: "all_passed" | "issues_detected";
+  passed_count: number;
+  failed_count: number;
+  total_count: number;
+  genuine_artifacts_verified: number;
+  total_duration_ms: number;
+  report_sha256: string;
+  checks: SelfCheckItem[];
+  scope_disclosures: string[];
+}
+
+export async function runEipSelfCheck(signal?: AbortSignal): Promise<SelfCheckReport> {
+  const res = await fetch(`${API_BASE_URL}/v1/verify/self-check`, {
+    method: "POST",
+    headers: { Accept: "application/json" },
+    signal,
+  });
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as SelfCheckReport;
+}

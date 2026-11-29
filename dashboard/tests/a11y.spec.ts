@@ -339,5 +339,29 @@ test.describe("WCAG 2.1 AA Contrast & Accessibility Audit (Dark Ops + Daylight)"
       ).toEqual([]);
     }
     await mockCheckbox.uncheck();
+
+    // 8. Live System Verification Workspace (10 Live Backend Checks + WCAG AA) — Dark & Light
+    await page.getByTestId("mode-verify").click();
+    await expect(page.getByTestId("verification-workspace")).toBeVisible();
+    await expect(page.getByTestId("verification-pass-count")).toContainText("10 / 10");
+    await expect(page.getByTestId("verification-artifacts-count")).toContainText("SHA-256 Verified");
+    await expect(page.getByTestId("verify-check-local-artifact-sha256")).toContainText("PASS");
+    await expect(page.getByTestId("verify-check-galileo-osnma-tamper")).toContainText("PASS");
+    for (const theme of ["dark", "light"] as const) {
+      await setTheme(page, theme);
+      const report = await auditWcagAA(page);
+      expect(
+        report.missingAccessibleNames,
+        `System Verification (${theme}) missing accessible names`,
+      ).toEqual([]);
+      expect(
+        report.contrastFailures,
+        `System Verification (${theme}) WCAG AA contrast failures`,
+      ).toEqual([]);
+      await page.screenshot({
+        path: `test-results/eip-self-verification-${theme}.png`,
+        fullPage: false,
+      });
+    }
   });
 });

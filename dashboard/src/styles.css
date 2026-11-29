@@ -3602,3 +3602,101 @@ button:disabled {
   border-color: #0f172a;
   color: #f8fafc;
 }
+
+/* ==========================================================================
+   EIP Live System Verification Workspace (WCAG 2.1 AA Dark + Daylight)
+   ========================================================================== */
+
+.verify-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 18px 20px;
+}
+
+.verify-hero {
+  background: var(--hero-gradient);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--indigo);
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.verify-hero-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.verify-title {
+  margin: 4px 0 3px;
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.verify-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.verify-pillars-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 1120px) {
+  .verify-pillars-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.verify-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.verify-check-card {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--road-clear);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.verify-check-fail {
+  border-color: var(--danger-border);
+  border-left-color: var(--danger-border);
+  background: var(--danger-bg);
+}
+
+.verify-badge-pass {
+  background: var(--indigo-soft);
+  border-color: var(--indigo);
+  color: var(--indigo-text);
+}
+
+.verify-duration {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.verify-scope-panel {
+  border-left: 4px solid var(--conflict-border);
+}

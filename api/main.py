@@ -241,6 +241,19 @@ def create_app(
             return {"display_only": True, "baseline_water_extent": None, "landmarks": None}
         return json.loads(DEFAULT_CONTEXT_PATH.read_text(encoding="utf-8"))
 
+    @application.post("/v1/verify/self-check", tags=["verification"])
+    def post_verify_self_check(response: Response) -> dict[str, Any]:
+        """Run live deterministic EIP integrity, crypto, invariant, and isolation self-checks."""
+        from api.self_check import run_eip_self_check
+
+        report = run_eip_self_check(
+            engine=engine,
+            store=active_store,
+            registry=active_registry,
+        )
+        response.headers["X-EIP-Assessed-At"] = report.verified_at_utc
+        return report.model_dump(mode="json")
+
     # ------------------------------------------------------------------
     # CriticalLink Synthetic Game Mode API (strictly isolated from active_store)
     # ------------------------------------------------------------------

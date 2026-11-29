@@ -14,6 +14,7 @@ import { EvidenceMap } from "./components/EvidenceMap";
 import { EvidenceTimeline } from "./components/EvidenceTimeline";
 import { GalileoPanel } from "./components/GalileoPanel";
 import { GameWorkspace } from "./components/GameWorkspace";
+import { VerificationWorkspace } from "./components/VerificationWorkspace";
 import {
   CLAIM_PRESETS,
   GALILEO_PRESETS,
@@ -33,7 +34,7 @@ import {
   type LocalMapContext,
 } from "./types/contract";
 
-type AppWorkspaceMode = "inspector" | "game";
+type AppWorkspaceMode = "inspector" | "game" | "verify";
 type InspectorDomain = "environmental" | "galileo";
 type ViewMode = "presentation" | "technical";
 type AssessmentTemporalMode = "retrospective" | "decision_time";
@@ -152,7 +153,10 @@ export function App() {
   const [workspaceMode, setWorkspaceMode] = useState<AppWorkspaceMode>(() => {
     if (typeof window === "undefined") return "inspector";
     const params = new URLSearchParams(window.location.search);
-    return params.get("mode") === "game" ? "game" : "inspector";
+    const mode = params.get("mode");
+    if (mode === "game") return "game";
+    if (mode === "verify") return "verify";
+    return "inspector";
   });
   const [domain, setDomain] = useState<InspectorDomain>("environmental");
 
@@ -162,6 +166,9 @@ export function App() {
       const url = new URL(window.location.href);
       if (nextMode === "game") {
         url.searchParams.set("mode", "game");
+      } else if (nextMode === "verify") {
+        url.searchParams.set("mode", "verify");
+        url.searchParams.delete("mission");
       } else {
         url.searchParams.delete("mode");
         url.searchParams.delete("mission");
@@ -725,6 +732,14 @@ export function App() {
             >
               CriticalLink Game
             </button>
+            <button
+              type="button"
+              className={`domain-tab ${workspaceMode === "verify" ? "domain-tab-active" : ""}`}
+              onClick={() => handleWorkspaceModeChange("verify")}
+              data-testid="mode-verify"
+            >
+              System Verification
+            </button>
           </div>
 
           {workspaceMode === "inspector" && (
@@ -842,6 +857,8 @@ export function App() {
 
       {workspaceMode === "game" ? (
         <GameWorkspace mockMode={mockMode} theme={theme} />
+      ) : workspaceMode === "verify" ? (
+        <VerificationWorkspace mockMode={mockMode} />
       ) : (
         <>
           {evidenceError && !mockMode && (
