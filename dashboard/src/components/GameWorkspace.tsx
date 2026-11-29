@@ -134,6 +134,7 @@ export function GameWorkspace({ mockMode, theme = "dark" }: GameWorkspaceProps) 
   const [expandedFiledIds, setExpandedFiledIds] = useState<Record<string, boolean>>({});
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
+  const [resetViewSignal, setResetViewSignal] = useState(0);
   const [liveClockEnabled, setLiveClockEnabled] = useState(false);
   const [sfxMuted, setSfxMuted] = useState(false);
   const [droneScanEdgeId, setDroneScanEdgeId] = useState<string | null>(null);
@@ -445,7 +446,7 @@ export function GameWorkspace({ mockMode, theme = "dark" }: GameWorkspaceProps) 
   }, [snapshot]);
   const unverifiedCount = snapshot ? snapshot.dispatches.length - verifiedCount : 0;
   const isMapFocused = leftCollapsed && rightCollapsed;
-  const handleToggleMapFocus = () => {
+  const handleToggleMapFocus = useCallback(() => {
     if (leftCollapsed && rightCollapsed) {
       setLeftCollapsed(false);
       setRightCollapsed(false);
@@ -453,7 +454,64 @@ export function GameWorkspace({ mockMode, theme = "dark" }: GameWorkspaceProps) 
       setLeftCollapsed(true);
       setRightCollapsed(true);
     }
-  };
+  }, [leftCollapsed, rightCollapsed]);
+
+  // Tactical keyboard shortcuts (F, [, ], R, M, 1-4)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLInputElement | null;
+      const isTextInput =
+        target &&
+        ((target.tagName === "INPUT" &&
+          !["checkbox", "radio", "range", "button", "submit"].includes(target.type)) ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (isTextInput) {
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      if (key === "f") {
+        e.preventDefault();
+        handleToggleMapFocus();
+      } else if (e.key === "[") {
+        e.preventDefault();
+        setLeftCollapsed((v) => !v);
+      } else if (e.key === "]") {
+        e.preventDefault();
+        setRightCollapsed((v) => !v);
+      } else if (key === "r") {
+        e.preventDefault();
+        setResetViewSignal((n) => n + 1);
+      } else if (key === "m") {
+        e.preventDefault();
+        setSfxMuted((prev) => {
+          const nextMuted = !prev;
+          tacticalSfx.setMuted(nextMuted);
+          if (!nextMuted) tacticalSfx.playRadioSelect();
+          return nextMuted;
+        });
+      } else if (
+        ["1", "2", "3", "4"].includes(key) &&
+        snapshot &&
+        snapshot.state.status === "active" &&
+        !busy &&
+        !loading
+      ) {
+        const idx = Number(key) - 1;
+        const edge = reachableEdges[idx];
+        const availFuel = activeUnit ? activeUnit.fuel : snapshot.state.fuel;
+        if (edge && availFuel >= edge.fuel_cost) {
+          e.preventDefault();
+          void dispatchAction("move", { edge_id: edge.id });
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleToggleMapFocus, snapshot, busy, loading, reachableEdges, activeUnit, dispatchAction]);
 
   const campaignMissions = useMemo(
     () => missions.filter((m) => m.mode !== "daily"),
@@ -615,8 +673,10 @@ export function GameWorkspace({ mockMode, theme = "dark" }: GameWorkspaceProps) 
               </span>
               <span>
                 <strong>3. Outrun the Storm (Map):</strong> Click glowing roads/junctions to drive
-                as floodwaters expand (Phases 1→4). Safety (40%) + Verification (25%) dominate your
-                score!
+                as floodwaters expand (Phases 1→4). Hotkeys: <kbd className="hotkey-kbd">F</kbd>{" "}
+                Expand Map · <kbd className="hotkey-kbd">[</kbd>/<kbd className="hotkey-kbd">]</kbd>{" "}
+                Panels · <kbd className="hotkey-kbd">T</kbd> Theme ·{" "}
+                <kbd className="hotkey-kbd">1</kbd>–<kbd className="hotkey-kbd">4</kbd> Drive Leg.
               </span>
             </div>
             <button
@@ -1366,6 +1426,7 @@ export function GameWorkspace({ mockMode, theme = "dark" }: GameWorkspaceProps) 
                 mapToast={mapToast}
                 theme={theme}
                 isMapFocused={isMapFocused}
+                resetViewSignal={resetViewSignal}
                 onToggleMapFocus={handleToggleMapFocus}
                 onDriveEdge={(edgeId) => void dispatchAction("move", { edge_id: edgeId })}
                 onFocusEdge={(edgeId) => void dispatchAction("inspect_edge", { edge_id: edgeId })}
@@ -1448,7 +1509,7 @@ export function GameWorkspace({ mockMode, theme = "dark" }: GameWorkspaceProps) 
                 </div>
               ) : (
                 <div className="route-card-list">
-                  {reachableEdges.map((edge) => {
+                  {reachableEdges.map((edge, legIdx) => {
                     const destId =
                       edge.from_node === snapshot.state.current_node_id
                         ? edge.to_node
@@ -1471,7 +1532,14 @@ export function GameWorkspace({ mockMode, theme = "dark" }: GameWorkspaceProps) 
                         data-testid={`leg-card-${edge.id}`}
                       >
                         <div className="route-card-top">
-                          <strong>→ {dest?.label ?? destId}</strong>
+                          <strong>
+                            {legIdx < 4 && (
+                              <kbd className="hotkey-kbd" title={`Press ${legIdx + 1} to drive`}>
+                                {legIdx + 1}
+                              </kbd>
+                            )}{" "}
+                            → {dest?.label ?? destId}
+                          </strong>
                           <span className="route-metrics">
                             +{edge.travel_time_min} min · -{edge.fuel_cost} fuel
                           </span>

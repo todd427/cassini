@@ -36,6 +36,12 @@ CriticalLink Game Mode gamifies the **Evidence Integrity Platform (EIP)** as an 
 3. **Scout Drone Fog-of-War Recon (`drone`):** Limited drone batteries scan uncovered corridors (`OUTSIDE_COVERAGE`), animating a radar-ringed drone flyover and injecting a fresh direct observation into EIP's engine & Provenance Graph.
 4. **Rising Flood & Animated Multi-Leg Driving (`move`):** Flood polygons expand across Storm Phases 1→4 (turn-based or optional `⚡ Live Clock ON`). Hitting an active hazard shakes the map, deals `-35%` vehicle integrity, and forces a retreat.
 5. **Safety-First Weighted Scoring:** **Safety (40%)**, **Evidence Verification (25%)**, **Mission Completion (20%)**, **Resource Efficiency (10%)**, **Travel Time (5%)** — with spoiler-free Wordle-style share cards, shareable deep links (`/?mode=game&mission=...`), and a persistent local **Campaign Medal Board**.
+6. **Command-Center Map UX & Hotkeys (`v0.8.0`):**
+   - **Obsidian Dark Ops & Daylight Projector** themes (`T`), **Collapsible Side Panels** (`[` / `]`) + one-click **Expand Map** (`F`), **Interactive Hover Telemetry Callouts** on roads/junctions/flood polygons, **Offline Label De-Collision**, **Canvas Storm FX** (3-depth rain, splashes, mist, Phase 3–4 lightning), and a live **`20%–100%` OSM Basemap Brightness Slider**.
+   - **Keyboard Shortcuts:** `F` Expand/Restore Map · `[` / `]` Toggle Left/Right Panels · `T` Dark/Daylight Theme · `R` Reset View · `M` Mute SFX · `1`–`4` Drive Reachable Leg.
+
+![CriticalLink Tactical Workspace](screenshots/criticallink-dark-ops.png)
+![CriticalLink Expand Map Focus Mode](screenshots/criticallink-focus-map.png)
 
 ---
 

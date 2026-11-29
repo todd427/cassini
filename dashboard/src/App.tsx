@@ -203,6 +203,41 @@ export function App() {
     }
   }, [theme]);
 
+  // Global keyboard shortcuts (T = Dark Ops/Daylight; Inspector: F = Expand Map, [ / ] = panels)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLInputElement | null;
+      const isTextInput =
+        target &&
+        ((target.tagName === "INPUT" &&
+          !["checkbox", "radio", "range", "button", "submit"].includes(target.type)) ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (isTextInput) {
+        return;
+      }
+      const key = e.key.toLowerCase();
+      if (key === "t") {
+        setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+      } else if (workspaceMode === "inspector") {
+        if (key === "f") {
+          setInspectorLeftCollapsed((l) => {
+            setInspectorRightCollapsed((r) => !(l && r));
+            return !(l && inspectorRightCollapsed);
+          });
+        } else if (e.key === "[") {
+          setInspectorLeftCollapsed((v) => !v);
+        } else if (e.key === "]") {
+          setInspectorRightCollapsed((v) => !v);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [workspaceMode, inspectorRightCollapsed]);
+
   // Temporal mode state
   const [assessmentMode, setAssessmentMode] = useState<AssessmentTemporalMode>("retrospective");
   const [decisionTime, setDecisionTime] = useState<string>(initialEnvPreset.claim.claimed_at);
@@ -664,7 +699,7 @@ export function App() {
           <div>
             <h1 className="brand-title">Evidence Inspector</h1>
             <p className="brand-subtitle">
-              Evidence Integrity Platform v0.7.0 · Contract v{contractVersion} · Unified Provenance &amp; Policy Engine
+              Evidence Integrity Platform v0.8.0 · Contract v{contractVersion} · Unified Provenance &amp; Policy Engine
             </p>
           </div>
         </div>

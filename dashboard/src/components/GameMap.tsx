@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl, { type GeoJSONSource, type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { STATUS_META } from "../types/contract";
 import type { TacticalSnapshotResponse } from "../types/game";
 import { StormFxCanvas } from "./StormFxCanvas";
 
@@ -48,10 +49,21 @@ interface GameMapProps {
   mapToast: MapToast | null;
   theme?: "dark" | "light";
   isMapFocused?: boolean;
+  resetViewSignal?: number;
   onToggleMapFocus?: () => void;
   onDriveEdge: (edgeId: string) => void;
   onFocusEdge: (edgeId: string) => void;
   onSelectUnit: (unitId: string) => void;
+}
+
+interface HoverTelemetry {
+  x: number;
+  y: number;
+  title: string;
+  badge: string;
+  tone: "neutral" | "conflict" | "hazard" | "water";
+  lines: string[];
+  hint?: string;
 }
 
 interface LabelEntry {
@@ -409,6 +421,7 @@ export function GameMap({
   mapToast,
   theme = "dark",
   isMapFocused = false,
+  resetViewSignal = 0,
   onToggleMapFocus,
   onDriveEdge,
   onFocusEdge,
@@ -441,6 +454,7 @@ export function GameMap({
   const [osmBrightness, setOsmBrightness] = useState<number>(() => loadOsmBrightness());
   const [enableWeatherFx, setEnableWeatherFx] = useState(true);
   const [shaking, setShaking] = useState(false);
+  const [hoverTelemetry, setHoverTelemetry] = useState<HoverTelemetry | null>(null);
 
   const handleOsmBrightnessChange = (val: number) => {
     setOsmBrightness(val);
@@ -585,6 +599,131 @@ export function GameMap({
       });
     }
 
+    // Interactive map hover telemetry card (lets players navigate in Expand Map mode)
+    const handleHoverMove = (e: maplibregl.MapMouseEvent) => {
+      const snap = snapshotRef.current;
+      const queryLayers = [
+        "nodes-layer",
+        "edges-reachable-line",
+        "edges-all-line",
+        "flood-fill",
+      ].filter((id) => Boolean(map.getLayer(id)));
+      const hits = map.queryRenderedFeatures(e.point, { layers: queryLayers });
+      if (!hits.length) {
+        setHoverTelemetry(null);
+        return;
+      }
+
+      const top = hits[0];
+      const layerId = top.layer.id;
+      const props = top.properties ?? {};
+      const stageW = containerRef.current?.clientWidth ?? 640;
+      const stageH = containerRef.current?.clientHeight ?? 500;
+      const clampedX = Math.max(14, Math.min(stageW - 258, e.point.x + 14));
+      const clampedY = Math.max(14, Math.min(stageH - 135, e.point.y + 14));
+
+      if (layerId === "nodes-layer" && typeof props.node_id === "string") {
+        const node = snap.nodes.find((n) => n.id === props.node_id);
+        if (!node) return;
+        const sos = snap.distress_calls.find(
+          (c) => c.target_node_id === node.id && c.status === "active",
+        );
+        const evac = snap.evac_groups.find(
+          (g) => g.node_id === node.id && g.remaining_count > 0,
+        );
+        const shelter = snap.shelters.find((s) => s.node_id === node.id);
+        const isReachable = snap.edges.some(
+          (ed) =>
+            snap.reachable_edge_ids.includes(ed.id) &&
+            ((ed.from_node === snap.state.current_node_id && ed.to_node === node.id) ||
+              (ed.to_node === snap.state.current_node_id && ed.from_node === node.id)),
+        );
+        const lines: string[] = [];
+        if (sos) lines.push(`${sos.code}: ${sos.title} (Due T+${sos.deadline_min}m)`);
+        if (evac)
+          lines.push(
+            `${evac.remaining_count} waiting · ${evac.requires_accessible ? "Requires Accessible Mini-Bus" : "Any passenger vehicle"}`,
+          );
+        if (shelter) lines.push(`Shelter capacity: ${shelter.occupied} / ${shelter.capacity}`);
+        if (lines.length === 0) lines.push(`Junction · Role: ${node.role}`);
+        setHoverTelemetry({
+          x: clampedX,
+          y: clampedY,
+          title: node.label,
+          badge: sos ? "ACTIVE SOS" : evac ? "EVAC GROUP" : shelter ? "SHELTER" : "JUNCTION",
+          tone: sos || evac ? "hazard" : shelter ? "water" : "neutral",
+          lines,
+          hint: isReachable ? "Click junction to drive here" : undefined,
+        });
+        return;
+      }
+
+      if (
+        (layerId === "edges-reachable-line" || layerId === "edges-all-line") &&
+        typeof props.edge_id === "string"
+      ) {
+        const edge = snap.edges.find((ed) => ed.id === props.edge_id);
+        if (!edge) return;
+        const reachable = snap.reachable_edge_ids.includes(edge.id);
+        const meta =
+          STATUS_META[edge.eip_status as keyof typeof STATUS_META] ??
+          STATUS_META.insufficient_evidence;
+        const isShallow = edge.discovered_hazard === "shallow_flood";
+        const isHaz = Boolean(edge.discovered_hazard && edge.discovered_hazard !== "clear");
+        const lines = [
+          `${edge.distance_km} km · +${edge.travel_time_min} min · -${edge.fuel_cost} fuel`,
+          `EIP: ${meta.label}`,
+        ];
+        if (isShallow) lines.push("Shallow floodwater — 4×4 Rescue Truck fordable");
+        else if (isHaz)
+          lines.push(`Confirmed hazard: ${edge.discovered_hazard?.replace("_", " ").toUpperCase()}`);
+        else if (edge.drone_verified) lines.push("✦ Scout Drone recon: no visible flooding");
+
+        setHoverTelemetry({
+          x: clampedX,
+          y: clampedY,
+          title: edge.label,
+          badge: isHaz ? (isShallow ? "SHALLOW FLOOD" : "HAZARD") : meta.label.toUpperCase(),
+          tone: isHaz
+            ? isShallow
+              ? "conflict"
+              : "hazard"
+            : meta.tone === "conflict"
+              ? "conflict"
+              : "neutral",
+          lines,
+          hint: reachable ? "Click road to drive" : "Click road to inspect EIP audit",
+        });
+        return;
+      }
+
+      if (layerId === "flood-fill" && typeof props.id === "string") {
+        const dispatch = snap.dispatches.find((d) => d.id === props.id);
+        const toneProp = String(props.tone ?? "fresh");
+        setHoverTelemetry({
+          x: clampedX,
+          y: clampedY,
+          title: dispatch ? dispatch.title : "Mapped Flood Extent",
+          badge:
+            toneProp === "debrief"
+              ? "DEBRIEF GROUND TRUTH"
+              : toneProp === "stale"
+                ? "STALE (>24h)"
+                : "FLOOD EXTENT",
+          tone: toneProp === "debrief" ? "hazard" : toneProp === "stale" ? "conflict" : "water",
+          lines: dispatch
+            ? [
+                `Source: ${dispatch.raw_publisher ?? dispatch.sender}`,
+                `Observed UTC: ${dispatch.raw_observed_at ?? dispatch.reported_timestamp ?? "Unknown"}`,
+              ]
+            : ["Accepted SAR flood polygon overlay"],
+        });
+      }
+    };
+
+    map.on("mousemove", handleHoverMove);
+    map.getCanvas().addEventListener("mouseleave", () => setHoverTelemetry(null));
+
     return () => {
       resizeObserver?.disconnect();
       if (animFrameRef.current !== null) cancelAnimationFrame(animFrameRef.current);
@@ -664,7 +803,7 @@ export function GameMap({
     const map = mapRef.current;
     if (!map || !mapReady) return;
     map.fitBounds(bounds, { padding: 48, duration: 350, maxZoom: 13.5 });
-  }, [snapshot.mission_id, bounds, mapReady]);
+  }, [snapshot.mission_id, bounds, mapReady, resetViewSignal]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1098,6 +1237,26 @@ export function GameMap({
             data-testid="map-tactical-toast"
           >
             {mapToast.text}
+          </div>
+        )}
+
+        {hoverTelemetry && (
+          <div
+            className={`map-hover-card map-hover-${hoverTelemetry.tone}`}
+            style={{ left: `${hoverTelemetry.x}px`, top: `${hoverTelemetry.y}px` }}
+            role="tooltip"
+            data-testid="map-hover-card"
+          >
+            <div className="map-hover-top">
+              <strong>{hoverTelemetry.title}</strong>
+              <span className="mini-badge">{hoverTelemetry.badge}</span>
+            </div>
+            {hoverTelemetry.lines.map((line, idx) => (
+              <div key={idx} className="map-hover-line">
+                {line}
+              </div>
+            ))}
+            {hoverTelemetry.hint && <div className="map-hover-hint">{hoverTelemetry.hint}</div>}
           </div>
         )}
 

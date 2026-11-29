@@ -99,6 +99,18 @@ test.describe("CriticalLink Tactical Game Mode E2E (Multi-Leg + Active Verificat
     await osmToggle.uncheck();
     await expect(brightnessSlider).toHaveCount(0);
 
+    // Tactical keyboard shortcuts: F toggles Expand Map, T toggles Daylight/Dark Ops theme
+    await page.keyboard.press("f");
+    await expect(page.getByTestId("evidence-desk")).toHaveCount(0);
+    await expect(page.getByTestId("nav-panel")).toHaveCount(0);
+    await page.keyboard.press("f");
+    await expect(page.getByTestId("evidence-desk")).toBeVisible();
+    await expect(page.getByTestId("nav-panel")).toBeVisible();
+    await page.keyboard.press("t");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.keyboard.press("t");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+
     await page.getByTestId("stamp-d-m1-social-bridge-flag_unverified").click();
     await expect(page.getByTestId("stamp-feedback-d-m1-social-bridge")).toContainText("Confirmed");
 

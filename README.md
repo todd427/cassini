@@ -1,6 +1,6 @@
-# Evidence Integrity Platform (EIP) — v0.6.0
+# Evidence Integrity Platform (EIP) — v0.8.0
 
-An extensible, domain-independent evidence assessment platform with a deterministic REST API (Contract `v0.1` compatible + `v0.2`–`v0.6` discovery, temporal integrity, source independence, genuine multi-source corroboration, local Galileo OSNMA cryptographic verification, and backend-derived provenance/evidence graphs), a reusable **Python Client SDK & CLI (`eip_sdk`)**, and one reference web application (**Evidence Inspector**).
+An extensible, domain-independent evidence assessment platform with a deterministic REST API (Contract `v0.1` compatible + `v0.2`–`v0.8` discovery, temporal integrity, source independence, genuine multi-source corroboration, local Galileo OSNMA cryptographic verification, and backend-derived provenance/evidence graphs), a reusable **Python Client SDK & CLI (`eip_sdk`)**, an interactive **CriticalLink Tactical Game Mode** (strictly isolated from operational data), and one reference web application (**Evidence Inspector**).
 
 > **Disclaimer:** EIP is an evidence-consistency and cryptographic navigation-message verification tool, **not** a truth oracle, safety certification, positioning-accuracy guarantee, or automated final decision-maker. No LLM and no arbitrary numerical truth score are used.
 
@@ -54,6 +54,20 @@ Domain Policies (policies/)          ──►   • 6 Timestamps & Temporal Mod
 - **[docs/GALILEO-INTEGRATION.md](docs/GALILEO-INTEGRATION.md):** Galileo OSNMA 4-layer local cryptographic verification and scope limitations.
 - **[docs/POLICY-DEVELOPMENT.md](docs/POLICY-DEVELOPMENT.md):** Step-by-step guide for adding a domain policy without modifying `core/` or `api/`.
 - **[docs/ACCEPTANCE-v0.6.md](docs/ACCEPTANCE-v0.6.md):** Verified v0.6 acceptance audit (see also `v0.5`–`v0.1`).
+
+---
+
+## Reference UI Highlights (`v0.8.0`)
+
+- **Obsidian Dark Ops & Daylight Projector Themes (`T`):** Strictly scoped semantic palette (Cerulean water/SAR flood, Alabaster/Platinum `no_mapped_overlap` corridors, Amber conflicts/stale intel, Coral-Crimson hazards/OSNMA failures, Indigo cryptography/sensors — **zero green "safe" verdicts**).
+- **Expanded Map Viewport & Collapsible Side Rails (`F`, `[`, `]`):** One-click **Expand Map** collapses both side panels into 44px status rails with automatic MapLibre `ResizeObserver` resizing and offline screen-space label de-collision.
+- **Canvas Storm FX & Live OSM Brightness Slider:** Offline HTML5 canvas weather engine (3-depth rain streaks, splash ripples, mist puffs, Phase 3–4 lightning) plus a live `20%–100%` brightness slider for the optional Online OSM basemap.
+
+| Obsidian Dark Ops (Tactical Workspace) | Daylight Projector Mode |
+|---|---|
+| ![CriticalLink Obsidian Dark Ops](docs/screenshots/criticallink-dark-ops.png) | ![CriticalLink Daylight Projector](docs/screenshots/criticallink-daylight.png) |
+
+![CriticalLink Full-Width Expand Map Mode](docs/screenshots/criticallink-focus-map.png)
 
 ---
 
