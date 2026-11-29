@@ -2,6 +2,38 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl, { type GeoJSONSource, type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { TacticalSnapshotResponse } from "../types/game";
+import { StormFxCanvas } from "./StormFxCanvas";
+
+const OSM_BRIGHTNESS_KEY = "eip_osm_brightness_v1";
+
+function loadOsmBrightness(): number {
+  if (typeof window === "undefined") return 75;
+  try {
+    const raw = Number(window.localStorage.getItem(OSM_BRIGHTNESS_KEY));
+    if (Number.isFinite(raw) && raw >= 20 && raw <= 100) return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return 75;
+}
+
+function computeOsmPaint(brightnessPct: number, theme: "dark" | "light") {
+  const t = Math.max(0, Math.min(1, (brightnessPct - 20) / 80));
+  if (theme === "light") {
+    return {
+      opacity: Number((0.35 + 0.65 * t).toFixed(2)),
+      saturation: Number((-0.4 + 0.4 * t).toFixed(2)),
+      brightnessMax: 1.0,
+      contrast: 0.05,
+    };
+  }
+  return {
+    opacity: Number((0.28 + 0.69 * t).toFixed(2)),
+    saturation: Number((-0.68 + 0.63 * t).toFixed(2)),
+    brightnessMax: Number((0.42 + 0.58 * t).toFixed(2)),
+    contrast: 0.08,
+  };
+}
 
 interface MapToast {
   id: number;
@@ -62,8 +94,13 @@ function buildGameGraticule(): GeoJSON.FeatureCollection {
   return { type: "FeatureCollection", features };
 }
 
-function buildTacticalStyle(enableOsmTiles: boolean, theme: "dark" | "light"): StyleSpecification {
+function buildTacticalStyle(
+  enableOsmTiles: boolean,
+  theme: "dark" | "light",
+  osmBrightness: number,
+): StyleSpecification {
   const isLight = theme === "light";
+  const osmPaint = computeOsmPaint(osmBrightness, theme);
   const sources: StyleSpecification["sources"] = {
     graticule: { type: "geojson", data: buildGameGraticule() },
     coverage: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
@@ -95,16 +132,12 @@ function buildTacticalStyle(enableOsmTiles: boolean, theme: "dark" | "light"): S
       id: "osm-basemap",
       type: "raster",
       source: "osm-raster",
-      paint: isLight
-        ? {
-            "raster-opacity": 0.55,
-            "raster-saturation": -0.62,
-          }
-        : {
-            "raster-opacity": 0.32,
-            "raster-saturation": -0.88,
-            "raster-brightness-max": 0.58,
-          },
+      paint: {
+        "raster-opacity": osmPaint.opacity,
+        "raster-saturation": osmPaint.saturation,
+        "raster-brightness-max": osmPaint.brightnessMax,
+        "raster-contrast": osmPaint.contrast,
+      },
     });
   }
 
@@ -405,8 +438,18 @@ export function GameMap({
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
   const [enableOsmTiles, setEnableOsmTiles] = useState(false);
+  const [osmBrightness, setOsmBrightness] = useState<number>(() => loadOsmBrightness());
   const [enableWeatherFx, setEnableWeatherFx] = useState(true);
   const [shaking, setShaking] = useState(false);
+
+  const handleOsmBrightnessChange = (val: number) => {
+    setOsmBrightness(val);
+    try {
+      window.localStorage.setItem(OSM_BRIGHTNESS_KEY, String(val));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const bounds = useMemo(() => computeNetworkBounds(snapshot), [snapshot.mission_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -464,7 +507,7 @@ export function GameMap({
     try {
       map = new maplibregl.Map({
         container: containerRef.current,
-        style: buildTacticalStyle(enableOsmTiles, theme),
+        style: buildTacticalStyle(enableOsmTiles, theme, osmBrightness),
         center: [
           (bounds[0][0] + bounds[1][0]) / 2,
           (bounds[0][1] + bounds[1][1]) / 2,
@@ -558,6 +601,17 @@ export function GameMap({
       mapRef.current = null;
     };
   }, [enableOsmTiles, theme]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Live-update OSM basemap brightness/saturation without rebuilding the MapLibre instance
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || !enableOsmTiles || !map.getLayer("osm-basemap")) return;
+    const osmPaint = computeOsmPaint(osmBrightness, theme);
+    map.setPaintProperty("osm-basemap", "raster-opacity", osmPaint.opacity);
+    map.setPaintProperty("osm-basemap", "raster-saturation", osmPaint.saturation);
+    map.setPaintProperty("osm-basemap", "raster-brightness-max", osmPaint.brightnessMax);
+    map.setPaintProperty("osm-basemap", "raster-contrast", osmPaint.contrast);
+  }, [osmBrightness, enableOsmTiles, theme, mapReady]);
 
   // Micro-shake the tactical map stage when a vehicle hits a hazard
   useEffect(() => {
@@ -981,6 +1035,24 @@ export function GameMap({
             />
             <span>Online OSM basemap</span>
           </label>
+          {enableOsmTiles && (
+            <label
+              className="osm-brightness-control"
+              title="Adjust Online OSM basemap brightness"
+            >
+              <span>☀ {osmBrightness}%</span>
+              <input
+                type="range"
+                min={20}
+                max={100}
+                step={5}
+                value={osmBrightness}
+                onChange={(e) => handleOsmBrightnessChange(Number(e.target.value))}
+                aria-label="OSM basemap brightness"
+                data-testid="osm-brightness-slider"
+              />
+            </label>
+          )}
         </div>
         <div className="map-actions">
           {onToggleMapFocus && (
@@ -1015,11 +1087,7 @@ export function GameMap({
         )}
 
         {enableWeatherFx && (
-          <div
-            className={`storm-fx-layer storm-phase-${snapshot.storm_phase}`}
-            aria-hidden="true"
-            data-testid="storm-fx-overlay"
-          />
+          <StormFxCanvas phase={snapshot.storm_phase} theme={theme} />
         )}
 
         {mapToast && (

@@ -88,6 +88,17 @@ test.describe("CriticalLink Tactical Game Mode E2E (Multi-Leg + Active Verificat
     await expect(page.getByTestId("evidence-desk")).toBeVisible();
     await expect(page.getByTestId("nav-panel")).toBeVisible();
 
+    // Online OSM basemap brightness slider appears & persists when OSM toggle is enabled
+    const osmToggle = page.getByLabel("Online OSM basemap");
+    await osmToggle.check();
+    const brightnessSlider = page.getByTestId("osm-brightness-slider");
+    await expect(brightnessSlider).toBeVisible();
+    await expect(brightnessSlider).toHaveValue("75");
+    await brightnessSlider.fill("90");
+    await expect(brightnessSlider).toHaveValue("90");
+    await osmToggle.uncheck();
+    await expect(brightnessSlider).toHaveCount(0);
+
     await page.getByTestId("stamp-d-m1-social-bridge-flag_unverified").click();
     await expect(page.getByTestId("stamp-feedback-d-m1-social-bridge")).toContainText("Confirmed");
 

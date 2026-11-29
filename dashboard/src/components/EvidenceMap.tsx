@@ -21,6 +21,37 @@ interface EvidenceMapProps {
 
 type BoundsTuple = [[number, number], [number, number]];
 
+const OSM_BRIGHTNESS_KEY = "eip_osm_brightness_v1";
+
+function loadOsmBrightness(): number {
+  if (typeof window === "undefined") return 75;
+  try {
+    const raw = Number(window.localStorage.getItem(OSM_BRIGHTNESS_KEY));
+    if (Number.isFinite(raw) && raw >= 20 && raw <= 100) return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return 75;
+}
+
+function computeOsmPaint(brightnessPct: number, theme: "dark" | "light") {
+  const t = Math.max(0, Math.min(1, (brightnessPct - 20) / 80));
+  if (theme === "light") {
+    return {
+      opacity: Number((0.35 + 0.65 * t).toFixed(2)),
+      saturation: Number((-0.4 + 0.4 * t).toFixed(2)),
+      brightnessMax: 1.0,
+      contrast: 0.05,
+    };
+  }
+  return {
+    opacity: Number((0.28 + 0.69 * t).toFixed(2)),
+    saturation: Number((-0.68 + 0.63 * t).toFixed(2)),
+    brightnessMax: Number((0.42 + 0.58 * t).toFixed(2)),
+    contrast: 0.08,
+  };
+}
+
 function buildGraticule(): GeoJSON.FeatureCollection {
   const features: GeoJSON.Feature[] = [];
   for (let lon = -11; lon <= -5; lon += 0.05) {
@@ -52,8 +83,13 @@ function buildGraticule(): GeoJSON.FeatureCollection {
   return { type: "FeatureCollection", features };
 }
 
-function buildOfflineStyle(enableOsmTiles: boolean, theme: "dark" | "light"): StyleSpecification {
+function buildOfflineStyle(
+  enableOsmTiles: boolean,
+  theme: "dark" | "light",
+  osmBrightness: number,
+): StyleSpecification {
   const isLight = theme === "light";
+  const osmPaint = computeOsmPaint(osmBrightness, theme);
   const sources: StyleSpecification["sources"] = {
     graticule: {
       type: "geojson",
@@ -108,16 +144,12 @@ function buildOfflineStyle(enableOsmTiles: boolean, theme: "dark" | "light"): St
       id: "osm-basemap",
       type: "raster",
       source: "osm-raster",
-      paint: isLight
-        ? {
-            "raster-opacity": 0.55,
-            "raster-saturation": -0.6,
-          }
-        : {
-            "raster-opacity": 0.36,
-            "raster-saturation": -0.85,
-            "raster-brightness-max": 0.62,
-          },
+      paint: {
+        "raster-opacity": osmPaint.opacity,
+        "raster-saturation": osmPaint.saturation,
+        "raster-brightness-max": osmPaint.brightnessMax,
+        "raster-contrast": osmPaint.contrast,
+      },
     });
   }
 
@@ -299,7 +331,17 @@ export function EvidenceMap({
   const [showCoverage, setShowCoverage] = useState(true);
   const [showContext, setShowContext] = useState(true);
   const [useOsmTiles, setUseOsmTiles] = useState(false);
+  const [osmBrightness, setOsmBrightness] = useState<number>(() => loadOsmBrightness());
   const [tileNotice, setTileNotice] = useState<string | null>(null);
+
+  const handleOsmBrightnessChange = (val: number) => {
+    setOsmBrightness(val);
+    try {
+      window.localStorage.setItem(OSM_BRIGHTNESS_KEY, String(val));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   // Interactive 2-click road drawing state
   const [drawingMode, setDrawingMode] = useState(false);
@@ -450,7 +492,7 @@ export function EvidenceMap({
     try {
       map = new maplibregl.Map({
         container,
-        style: buildOfflineStyle(useOsmTiles, theme),
+        style: buildOfflineStyle(useOsmTiles, theme, osmBrightness),
         center: [-8.13, 53.495],
         zoom: 11.5,
         attributionControl: false,
@@ -515,6 +557,17 @@ export function EvidenceMap({
       map.remove();
     };
   }, [useOsmTiles, theme]);
+
+  // Live-update OSM basemap brightness without recreating the map instance
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || !useOsmTiles || !map.getLayer("osm-basemap")) return;
+    const osmPaint = computeOsmPaint(osmBrightness, theme);
+    map.setPaintProperty("osm-basemap", "raster-opacity", osmPaint.opacity);
+    map.setPaintProperty("osm-basemap", "raster-saturation", osmPaint.saturation);
+    map.setPaintProperty("osm-basemap", "raster-brightness-max", osmPaint.brightnessMax);
+    map.setPaintProperty("osm-basemap", "raster-contrast", osmPaint.contrast);
+  }, [osmBrightness, useOsmTiles, theme, mapReady]);
 
   // Update cursor when drawingMode toggles
   useEffect(() => {
@@ -680,6 +733,24 @@ export function EvidenceMap({
             />
             <span>OSM (online)</span>
           </label>
+          {useOsmTiles && (
+            <label
+              className="osm-brightness-control"
+              title="Adjust Online OSM basemap brightness"
+            >
+              <span>☀ {osmBrightness}%</span>
+              <input
+                type="range"
+                min={20}
+                max={100}
+                step={5}
+                value={osmBrightness}
+                onChange={(e) => handleOsmBrightnessChange(Number(e.target.value))}
+                aria-label="OSM basemap brightness"
+                data-testid="osm-brightness-slider"
+              />
+            </label>
+          )}
         </div>
         <div className="map-actions">
           {onToggleMapFocus && (

@@ -2927,72 +2927,52 @@ button:disabled {
   pointer-events: none;
   z-index: 4;
   overflow: hidden;
-  transition: opacity 400ms ease;
+  transition: box-shadow 450ms ease;
 }
 
-.storm-fx-layer::before,
-.storm-fx-layer::after {
-  content: "";
-  position: absolute;
-  inset: -40% -20%;
-  background-image: repeating-linear-gradient(
-    -74deg,
-    transparent 0px,
-    transparent 26px,
-    rgba(148, 197, 255, 0.16) 27px,
-    rgba(148, 197, 255, 0.16) 28px
-  );
-  background-size: 90px 140px;
-  animation: rain-fall 1.3s linear infinite;
-}
-
-.storm-fx-layer::after {
-  background-size: 62px 110px;
-  opacity: 0.55;
-  animation-duration: 0.85s;
+.storm-fx-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .storm-phase-1 {
-  opacity: 0.25;
+  box-shadow: inset 0 0 28px rgba(7, 11, 18, 0.25);
 }
 
 .storm-phase-2 {
-  opacity: 0.45;
+  box-shadow: inset 0 0 46px rgba(7, 11, 18, 0.45);
 }
 
 .storm-phase-3 {
-  opacity: 0.68;
-  box-shadow: inset 0 0 70px rgba(7, 17, 34, 0.72);
+  box-shadow: inset 0 0 74px rgba(7, 14, 26, 0.65);
 }
 
 .storm-phase-4 {
-  opacity: 0.86;
-  box-shadow: inset 0 0 95px rgba(15, 23, 42, 0.88);
-  animation: storm-flash 7s ease-in-out infinite;
+  box-shadow: inset 0 0 105px rgba(5, 10, 20, 0.82);
 }
 
-@keyframes rain-fall {
-  from {
-    transform: translate3d(0, -140px, 0);
-  }
-  to {
-    transform: translate3d(-40px, 0, 0);
-  }
+.osm-brightness-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel-elev);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  white-space: nowrap;
 }
 
-@keyframes storm-flash {
-  0%,
-  91%,
-  95%,
-  100% {
-    background-color: transparent;
-  }
-  92% {
-    background-color: rgba(186, 230, 253, 0.12);
-  }
-  94% {
-    background-color: rgba(186, 230, 253, 0.06);
-  }
+.osm-brightness-control input[type="range"] {
+  width: 72px;
+  height: 4px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  margin: 0;
 }
 
 .map-stage-shake {
@@ -3446,20 +3426,17 @@ button:disabled {
   background: #1e293b;
 }
 
-:root[data-theme="light"] .storm-fx-layer::before,
-:root[data-theme="light"] .storm-fx-layer::after {
-  background-image: repeating-linear-gradient(
-    -74deg,
-    transparent 0px,
-    transparent 26px,
-    rgba(2, 132, 199, 0.16) 27px,
-    rgba(2, 132, 199, 0.16) 28px
-  );
+:root[data-theme="light"] .storm-phase-1 {
+  box-shadow: inset 0 0 20px rgba(15, 23, 42, 0.08);
+}
+
+:root[data-theme="light"] .storm-phase-2 {
+  box-shadow: inset 0 0 34px rgba(15, 23, 42, 0.14);
 }
 
 :root[data-theme="light"] .storm-phase-3,
 :root[data-theme="light"] .storm-phase-4 {
-  box-shadow: inset 0 0 60px rgba(15, 23, 42, 0.22);
+  box-shadow: inset 0 0 58px rgba(15, 23, 42, 0.22);
 }
 
 :root[data-theme="light"] .mission-tab-daily .mission-tab-code {
