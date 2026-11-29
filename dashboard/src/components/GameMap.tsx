@@ -6,6 +6,19 @@ import type { TacticalSnapshotResponse } from "../types/game";
 import { StormFxCanvas } from "./StormFxCanvas";
 
 const OSM_BRIGHTNESS_KEY = "eip_osm_brightness_v1";
+const OSM_ENABLED_KEY = "eip_osm_enabled_v1";
+
+function loadOsmEnabled(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    const raw = window.localStorage.getItem(OSM_ENABLED_KEY);
+    if (raw === "0") return false;
+    if (raw === "1") return true;
+  } catch {
+    // ignore storage errors
+  }
+  return true;
+}
 
 function loadOsmBrightness(): number {
   if (typeof window === "undefined") return 75;
@@ -450,11 +463,20 @@ export function GameMap({
 
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
-  const [enableOsmTiles, setEnableOsmTiles] = useState(false);
+  const [enableOsmTiles, setEnableOsmTiles] = useState<boolean>(() => loadOsmEnabled());
   const [osmBrightness, setOsmBrightness] = useState<number>(() => loadOsmBrightness());
   const [enableWeatherFx, setEnableWeatherFx] = useState(true);
   const [shaking, setShaking] = useState(false);
   const [hoverTelemetry, setHoverTelemetry] = useState<HoverTelemetry | null>(null);
+
+  const handleOsmEnabledChange = (checked: boolean) => {
+    setEnableOsmTiles(checked);
+    try {
+      window.localStorage.setItem(OSM_ENABLED_KEY, checked ? "1" : "0");
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const handleOsmBrightnessChange = (val: number) => {
     setOsmBrightness(val);
@@ -1170,7 +1192,7 @@ export function GameMap({
             <input
               type="checkbox"
               checked={enableOsmTiles}
-              onChange={(e) => setEnableOsmTiles(e.target.checked)}
+              onChange={(e) => handleOsmEnabledChange(e.target.checked)}
             />
             <span>Online OSM basemap</span>
           </label>

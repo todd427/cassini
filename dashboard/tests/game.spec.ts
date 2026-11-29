@@ -88,9 +88,9 @@ test.describe("CriticalLink Tactical Game Mode E2E (Multi-Leg + Active Verificat
     await expect(page.getByTestId("evidence-desk")).toBeVisible();
     await expect(page.getByTestId("nav-panel")).toBeVisible();
 
-    // Online OSM basemap brightness slider appears & persists when OSM toggle is enabled
+    // Online OSM basemap is enabled by default with live brightness slider; unchecking hides slider
     const osmToggle = page.getByLabel("Online OSM basemap");
-    await osmToggle.check();
+    await expect(osmToggle).toBeChecked();
     const brightnessSlider = page.getByTestId("osm-brightness-slider");
     await expect(brightnessSlider).toBeVisible();
     await expect(brightnessSlider).toHaveValue("75");
@@ -98,6 +98,8 @@ test.describe("CriticalLink Tactical Game Mode E2E (Multi-Leg + Active Verificat
     await expect(brightnessSlider).toHaveValue("90");
     await osmToggle.uncheck();
     await expect(brightnessSlider).toHaveCount(0);
+    await osmToggle.check();
+    await expect(brightnessSlider).toBeVisible();
 
     // Tactical keyboard shortcuts: F toggles Expand Map, T toggles Daylight/Dark Ops theme
     await page.keyboard.press("f");

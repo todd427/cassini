@@ -22,6 +22,19 @@ interface EvidenceMapProps {
 type BoundsTuple = [[number, number], [number, number]];
 
 const OSM_BRIGHTNESS_KEY = "eip_osm_brightness_v1";
+const OSM_ENABLED_KEY = "eip_osm_enabled_v1";
+
+function loadOsmEnabled(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    const raw = window.localStorage.getItem(OSM_ENABLED_KEY);
+    if (raw === "0") return false;
+    if (raw === "1") return true;
+  } catch {
+    // ignore storage errors
+  }
+  return true;
+}
 
 function loadOsmBrightness(): number {
   if (typeof window === "undefined") return 75;
@@ -330,9 +343,18 @@ export function EvidenceMap({
   const [showFlood, setShowFlood] = useState(true);
   const [showCoverage, setShowCoverage] = useState(true);
   const [showContext, setShowContext] = useState(true);
-  const [useOsmTiles, setUseOsmTiles] = useState(false);
+  const [useOsmTiles, setUseOsmTiles] = useState<boolean>(() => loadOsmEnabled());
   const [osmBrightness, setOsmBrightness] = useState<number>(() => loadOsmBrightness());
   const [tileNotice, setTileNotice] = useState<string | null>(null);
+
+  const handleOsmEnabledChange = (checked: boolean) => {
+    setUseOsmTiles(checked);
+    try {
+      window.localStorage.setItem(OSM_ENABLED_KEY, checked ? "1" : "0");
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const handleOsmBrightnessChange = (val: number) => {
     setOsmBrightness(val);
@@ -741,7 +763,7 @@ export function EvidenceMap({
             <input
               type="checkbox"
               checked={useOsmTiles}
-              onChange={(e) => setUseOsmTiles(e.target.checked)}
+              onChange={(e) => handleOsmEnabledChange(e.target.checked)}
             />
             <span>OSM (online)</span>
           </label>
