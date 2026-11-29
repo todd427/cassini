@@ -4,6 +4,7 @@ test.describe("CriticalLink Tactical Game Mode E2E (Multi-Leg + Active Verificat
   test("verifies raw intel with stamps, deploys Scout Drone, drives multi-leg route through rising flood, and completes Mission 001", async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     const gameApiOrigin = process.env.GAME_API_ORIGIN;
     if (gameApiOrigin) {
       await page.route("**/v1/game/**", async (route) => {
@@ -40,9 +41,52 @@ test.describe("CriticalLink Tactical Game Mode E2E (Multi-Leg + Active Verificat
     // Actively verify & stamp incoming dispatches ('Papers, Please' mechanic)
     await page.getByTestId("stamp-d-m1-recent-sar-accept").click();
     await expect(page.getByTestId("stamp-feedback-d-m1-recent-sar")).toContainText("Confirmed");
+    // Confirmed dispatch auto-collapses into a compact filed dossier row and can be re-expanded
+    await expect(page.getByTestId("toggle-filed-d-m1-recent-sar")).toContainText("Inspect");
+    await page.getByTestId("toggle-filed-d-m1-recent-sar").click();
+    await expect(page.getByTestId("toggle-filed-d-m1-recent-sar")).toContainText("Collapse");
+    await page.getByTestId("toggle-filed-d-m1-recent-sar").click();
+    await expect(page.getByTestId("toggle-filed-d-m1-recent-sar")).toContainText("Inspect");
 
     await page.getByTestId("stamp-d-m1-optical-archive-flag_stale").click();
     await expect(page.getByTestId("stamp-feedback-d-m1-optical-archive")).toContainText("Confirmed");
+
+    // Capture above-the-fold Dark Ops and Daylight Projector screenshots after stamping
+    await page.waitForTimeout(350);
+    await page.screenshot({
+      path: "test-results/criticallink-ui-v8-dark.png",
+      fullPage: false,
+    });
+    await page.getByTestId("theme-toggle").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.waitForTimeout(450);
+    await page.screenshot({
+      path: "test-results/criticallink-ui-v8-light.png",
+      fullPage: false,
+    });
+    await page.getByTestId("theme-toggle").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+
+    // Collapsible side panels + 1-click Expand Map mode widen the tactical map dramatically
+    const initialMapBox = await page.getByTestId("game-map").boundingBox();
+    expect(initialMapBox).not.toBeNull();
+    await page.getByTestId("toggle-left-panel").click();
+    await expect(page.getByTestId("evidence-desk")).toHaveCount(0);
+    await page.getByTestId("toggle-right-panel").click();
+    await expect(page.getByTestId("nav-panel")).toHaveCount(0);
+    await expect(page.getByTestId("focus-map-toggle")).toContainText("Show Panels");
+    await page.waitForTimeout(300);
+    const expandedMapBox = await page.getByTestId("game-map").boundingBox();
+    expect(expandedMapBox).not.toBeNull();
+    expect(expandedMapBox!.width).toBeGreaterThan(initialMapBox!.width + 350);
+    await page.screenshot({
+      path: "test-results/criticallink-ui-v9-focus-map.png",
+      fullPage: false,
+    });
+    // One-click restore via Focus Map button
+    await page.getByTestId("focus-map-toggle").click();
+    await expect(page.getByTestId("evidence-desk")).toBeVisible();
+    await expect(page.getByTestId("nav-panel")).toBeVisible();
 
     await page.getByTestId("stamp-d-m1-social-bridge-flag_unverified").click();
     await expect(page.getByTestId("stamp-feedback-d-m1-social-bridge")).toContainText("Confirmed");

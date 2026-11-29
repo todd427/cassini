@@ -22,6 +22,7 @@ import { GameMap } from "./GameMap";
 
 interface GameWorkspaceProps {
   mockMode: boolean;
+  theme?: "dark" | "light";
 }
 
 interface MissionMedal {
@@ -110,10 +111,10 @@ function syncMissionUrl(missionId: string): void {
 }
 
 const STAMP_LABELS: Record<VerificationStamp, string> = {
-  accept: "Accept",
-  flag_stale: "Flag: Stale",
-  flag_correlated: "Flag: Correlated",
-  flag_unverified: "Flag: Unverified / Tampered",
+  accept: "✓ Accept",
+  flag_stale: "▲ Stale",
+  flag_correlated: "⇄ Correlated",
+  flag_unverified: "✕ Unverified",
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -126,10 +127,13 @@ const CATEGORY_LABELS: Record<string, string> = {
   automated_sensor: "Automated Feed",
 };
 
-export function GameWorkspace({ mockMode }: GameWorkspaceProps) {
+export function GameWorkspace({ mockMode, theme = "dark" }: GameWorkspaceProps) {
   const [missions, setMissions] = useState<TacticalMissionSummary[]>([]);
   const [activeMissionId, setActiveMissionId] = useState<string>("mission-001");
   const [snapshot, setSnapshot] = useState<TacticalSnapshotResponse | null>(null);
+  const [expandedFiledIds, setExpandedFiledIds] = useState<Record<string, boolean>>({});
+  const [leftCollapsed, setLeftCollapsed] = useState(false);
+  const [rightCollapsed, setRightCollapsed] = useState(false);
   const [liveClockEnabled, setLiveClockEnabled] = useState(false);
   const [sfxMuted, setSfxMuted] = useState(false);
   const [droneScanEdgeId, setDroneScanEdgeId] = useState<string | null>(null);
@@ -191,6 +195,7 @@ export function GameWorkspace({ mockMode }: GameWorkspaceProps) {
     setError(null);
     setCopied(false);
     setLiveClockEnabled(false);
+    setExpandedFiledIds({});
     try {
       const snap = await startTacticalMission(missionId);
       setSnapshot(snap);
@@ -438,6 +443,17 @@ export function GameWorkspace({ mockMode }: GameWorkspaceProps) {
     if (!snapshot) return 0;
     return snapshot.dispatches.filter((d) => d.player_stamp !== null).length;
   }, [snapshot]);
+  const unverifiedCount = snapshot ? snapshot.dispatches.length - verifiedCount : 0;
+  const isMapFocused = leftCollapsed && rightCollapsed;
+  const handleToggleMapFocus = () => {
+    if (leftCollapsed && rightCollapsed) {
+      setLeftCollapsed(false);
+      setRightCollapsed(false);
+    } else {
+      setLeftCollapsed(true);
+      setRightCollapsed(true);
+    }
+  };
 
   const campaignMissions = useMemo(
     () => missions.filter((m) => m.mode !== "daily"),
@@ -471,9 +487,9 @@ export function GameWorkspace({ mockMode }: GameWorkspaceProps) {
       {/* Top Mission & Telemetry HUD */}
       <section className="game-hero" aria-label="CriticalLink tactical mission HUD">
         <div className="game-hero-top">
-          <div>
-            <div className="game-eyebrow-row">
-              <span className="exec-eyebrow">CriticalLink · Tactical Navigation &amp; Verification</span>
+          <div className="game-eyebrow-row">
+            <div className="context-ribbon-group">
+              <span className="exec-eyebrow">CriticalLink</span>
               {snapshot?.historical_replay ? (
                 <>
                   <span className="pill pill-replay">HISTORICAL REPLAY EXERCISE</span>
@@ -485,13 +501,15 @@ export function GameWorkspace({ mockMode }: GameWorkspaceProps) {
                   <span className="pill pill-replay">ISOLATED FROM OPERATIONAL DATA</span>
                 </>
               )}
+            </div>
+            <div className="utility-ribbon-group">
               <button
                 type="button"
                 className={`mini-toggle-btn ${showMedalBoard ? "mini-toggle-sfx-on" : ""}`}
                 onClick={() => setShowMedalBoard((v) => !v)}
                 data-testid="medal-board-toggle"
               >
-                🏅 Medals: {clearedCampaignCount}/{campaignMissions.length || 6}
+                ★ Medals: {clearedCampaignCount}/{campaignMissions.length || 6}
                 {campaignProgress.completedDailySeeds.length > 0
                   ? ` · Daily: ${campaignProgress.completedDailySeeds.length}`
                   : ""}
@@ -503,7 +521,7 @@ export function GameWorkspace({ mockMode }: GameWorkspaceProps) {
                 disabled={!snapshot}
                 data-testid="copy-link-button"
               >
-                {linkCopied ? "✓ Link Copied" : "🔗 Share Link"}
+                {linkCopied ? "✓ Link Copied" : "↗ Share"}
               </button>
               <button
                 type="button"
@@ -511,7 +529,7 @@ export function GameWorkspace({ mockMode }: GameWorkspaceProps) {
                 onClick={() => setShowHowToPlay((v) => !v)}
                 data-testid="how-to-play-toggle"
               >
-                ? How to Play
+                ? Guide
               </button>
               <button
                 type="button"
@@ -519,21 +537,26 @@ export function GameWorkspace({ mockMode }: GameWorkspaceProps) {
                 onClick={handleToggleSfx}
                 data-testid="sfx-toggle-button"
               >
-                {sfxMuted ? "🔇 SFX Muted" : "🔊 SFX ON"}
+                {sfxMuted ? "✕ SFX Muted" : "♪ SFX ON"}
               </button>
             </div>
-            <h2 className="game-title" data-testid="game-mission-title">
-              {snapshot ? `${snapshot.code}: ${snapshot.title}` : "Loading CriticalLink Mission…"}
-            </h2>
-            <p className="game-tagline">
-              {snapshot
-                ? `${snapshot.vehicle_name} · Mission Time UTC: ${snapshot.mission_time_utc}${
-                    snapshot.distress_calls.length > 0
-                      ? ` · Active SOS Calls: ${snapshot.distress_calls.filter((c) => c.status === "active").length}`
-                      : ` · Target: ${destNode?.label ?? ""}`
-                  }`
-                : "Practise finding safety before you need to."}
-            </p>
+          </div>
+
+          <div className="game-hero-header-row">
+            <div className="game-title-block">
+              <h2 className="game-title" data-testid="game-mission-title">
+                {snapshot ? `${snapshot.code}: ${snapshot.title}` : "Loading CriticalLink Mission…"}
+              </h2>
+              <p className="game-tagline">
+                {snapshot
+                  ? `${snapshot.vehicle_name} · UTC ${snapshot.mission_time_utc.slice(0, 16).replace("T", " ")}Z${
+                      snapshot.distress_calls.length > 0
+                        ? ` · Active SOS: ${snapshot.distress_calls.filter((c) => c.status === "active").length}`
+                        : ` · Target: ${destNode?.label ?? ""}`
+                    }`
+                  : "Practise finding safety before you need to."}
+              </p>
+            </div>
           </div>
 
           <div className="mission-selector" role="tablist" aria-label="Select tactical mission">
@@ -542,12 +565,19 @@ export function GameWorkspace({ mockMode }: GameWorkspaceProps) {
                 m.id === activeMissionId ||
                 (m.mode === "daily" && snapshot?.mode === "daily");
               const medal = campaignProgress.medalsByMission[m.id];
+              const shortCode =
+                m.mode === "daily"
+                  ? "★ DAILY"
+                  : m.historical_replay
+                    ? "◉ EMSR718"
+                    : m.code.replace("MISSION 00", "M");
               return (
                 <button
                   key={m.id}
                   type="button"
                   role="tab"
                   aria-selected={isSelected}
+                  title={`${m.code}: ${m.title} (${m.mode_label})`}
                   className={`mission-tab ${isSelected ? "mission-tab-active" : ""} ${
                     m.mode === "daily"
                       ? "mission-tab-daily"
@@ -558,15 +588,11 @@ export function GameWorkspace({ mockMode }: GameWorkspaceProps) {
                   onClick={() => void loadMission(m.id)}
                   data-testid={m.mode === "daily" ? "mission-tab-daily" : `mission-tab-${m.id}`}
                 >
-                  <span className="mission-tab-code">
-                    {m.mode === "daily"
-                      ? "★ DAILY PUZZLE"
-                      : m.historical_replay
-                        ? "🛰 REAL EMSR718"
-                        : `${m.code} · ${m.mode_label}`}
-                    {medal?.completed ? ` · ★${medal.bestScore}` : ""}
-                  </span>
+                  <span className="mission-tab-code">{shortCode}</span>
                   <strong>{m.mode === "daily" ? m.code.replace("DAILY · ", "") : m.title}</strong>
+                  {medal?.completed && (
+                    <span className="mission-tab-medal">★{medal.bestScore}</span>
+                  )}
                 </button>
               );
             })}
@@ -1046,18 +1072,55 @@ export function GameWorkspace({ mockMode }: GameWorkspaceProps) {
       {/* Main 3-Column Tactical Workspace */}
       {snapshot && (
         <>
-          <main className="workspace-grid">
+          <main
+            className={`workspace-grid ${leftCollapsed ? "left-collapsed" : ""} ${
+              rightCollapsed ? "right-collapsed" : ""
+            }`}
+          >
             {/* Left Column: Spoiler-Free 'Papers, Please' Intel Verification Desk */}
+            {leftCollapsed ? (
+              <button
+                type="button"
+                className="panel-rail"
+                onClick={() => setLeftCollapsed(false)}
+                aria-label="Expand Intel Verification Inbox"
+                aria-expanded={false}
+                data-testid="toggle-left-panel"
+              >
+                <span className="panel-rail-icon">»</span>
+                <span
+                  className={`panel-rail-badge ${
+                    unverifiedCount > 0 ? "panel-rail-badge-alert" : ""
+                  }`}
+                >
+                  {verifiedCount}/{snapshot.dispatches.length}
+                </span>
+                <span className="panel-rail-label">1. Verify Intel Inbox</span>
+              </button>
+            ) : (
             <section
-              className="panel"
+              className="panel side-panel"
               aria-label="Intel verification inbox"
               data-testid="evidence-desk"
             >
               <div className="panel-header">
                 <h2>1. Verify Intel Inbox</h2>
-                <span className="panel-tag">
-                  UTC: {snapshot.mission_time_utc.slice(0, 16).replace("T", " ")}Z
-                </span>
+                <div className="panel-header-actions">
+                  <span className="panel-tag">
+                    UTC: {snapshot.mission_time_utc.slice(0, 16).replace("T", " ")}Z
+                  </span>
+                  <button
+                    type="button"
+                    className="panel-collapse-btn"
+                    onClick={() => setLeftCollapsed(true)}
+                    title="Collapse Intel Inbox"
+                    aria-label="Collapse Intel Verification Inbox"
+                    aria-expanded={true}
+                    data-testid="toggle-left-panel"
+                  >
+                    «
+                  </button>
+                </div>
               </div>
 
               <p className="field-help">
@@ -1070,6 +1133,45 @@ export function GameWorkspace({ mockMode }: GameWorkspaceProps) {
               <div className="intel-list">
                 {snapshot.dispatches.map((d) => {
                   const isStamped = d.player_stamp !== null;
+                  const isFiled = d.stamp_correct === true;
+                  const isCollapsed = isFiled && !expandedFiledIds[d.id];
+                  const toggleFiled = () =>
+                    setExpandedFiledIds((prev) => ({ ...prev, [d.id]: !prev[d.id] }));
+
+                  if (isCollapsed) {
+                    return (
+                      <article
+                        key={d.id}
+                        className="intel-card intel-card-confirmed intel-card-filed"
+                        data-testid={`dispatch-card-${d.id}`}
+                      >
+                        <button
+                          type="button"
+                          className="intel-filed-header"
+                          onClick={toggleFiled}
+                          aria-expanded={false}
+                          data-testid={`toggle-filed-${d.id}`}
+                        >
+                          <span className="intel-filed-left">
+                            <span className="mini-badge">✓ FILED</span>
+                            <span className="intel-filed-title">{d.title}</span>
+                          </span>
+                          <span className="intel-filed-toggle">
+                            {d.player_stamp ? STAMP_LABELS[d.player_stamp] : ""} · Inspect ▾
+                          </span>
+                        </button>
+                        {d.verification_feedback && (
+                          <p
+                            className="stamp-feedback stamp-feedback-ok"
+                            data-testid={`stamp-feedback-${d.id}`}
+                          >
+                            {d.verification_feedback}
+                          </p>
+                        )}
+                      </article>
+                    );
+                  }
+
                   return (
                     <article
                       key={d.id}
@@ -1083,13 +1185,26 @@ export function GameWorkspace({ mockMode }: GameWorkspaceProps) {
                       data-testid={`dispatch-card-${d.id}`}
                     >
                       <div className="finding-header">
-                        <span className="mini-badge">
-                          {CATEGORY_LABELS[d.category] ?? d.category}
-                        </span>
-                        {d.arrives_at_phase > 1 && (
-                          <span className="mini-badge intel-badge-caution">
-                            NEW · PHASE {d.arrives_at_phase}
+                        <div className="badge-row">
+                          <span className="mini-badge">
+                            {CATEGORY_LABELS[d.category] ?? d.category}
                           </span>
+                          {d.arrives_at_phase > 1 && (
+                            <span className="mini-badge intel-badge-caution">
+                              NEW · PHASE {d.arrives_at_phase}
+                            </span>
+                          )}
+                        </div>
+                        {isFiled && (
+                          <button
+                            type="button"
+                            className="mini-toggle-btn"
+                            onClick={toggleFiled}
+                            aria-expanded={true}
+                            data-testid={`toggle-filed-${d.id}`}
+                          >
+                            Collapse ▴
+                          </button>
                         )}
                       </div>
                       <h3 className="intel-title">{d.title}</h3>
@@ -1103,7 +1218,9 @@ export function GameWorkspace({ mockMode }: GameWorkspaceProps) {
                         <div>
                           <dt>Observed (UTC)</dt>
                           <dd>
-                            <code>{d.raw_observed_at ?? d.reported_timestamp ?? "None"}</code>
+                            <code className="utc-code">
+                              {d.raw_observed_at ?? d.reported_timestamp ?? "None"}
+                            </code>
                           </dd>
                         </div>
                         {d.raw_authentication && (
@@ -1238,6 +1355,7 @@ export function GameWorkspace({ mockMode }: GameWorkspaceProps) {
                 })}
               </div>
             </section>
+            )}
 
             {/* Center Column: Interactive Map + Live Radio Comms Feed */}
             <div className="center-tactical-col">
@@ -1246,6 +1364,9 @@ export function GameWorkspace({ mockMode }: GameWorkspaceProps) {
                 busy={busy}
                 droneScanEdgeId={droneScanEdgeId}
                 mapToast={mapToast}
+                theme={theme}
+                isMapFocused={isMapFocused}
+                onToggleMapFocus={handleToggleMapFocus}
                 onDriveEdge={(edgeId) => void dispatchAction("move", { edge_id: edgeId })}
                 onFocusEdge={(edgeId) => void dispatchAction("inspect_edge", { edge_id: edgeId })}
                 onSelectUnit={(unitId) =>
@@ -1276,8 +1397,22 @@ export function GameWorkspace({ mockMode }: GameWorkspaceProps) {
             </div>
 
             {/* Right Column: Convoy Next-Leg Navigation & Scout Drone Controls */}
+            {rightCollapsed ? (
+              <button
+                type="button"
+                className="panel-rail"
+                onClick={() => setRightCollapsed(false)}
+                aria-label="Expand Drive and Recon Panel"
+                aria-expanded={false}
+                data-testid="toggle-right-panel"
+              >
+                <span className="panel-rail-icon">«</span>
+                <span className="panel-rail-badge">{reachableEdges.length}</span>
+                <span className="panel-rail-label">2. Drive / Recon Next Leg</span>
+              </button>
+            ) : (
             <section
-              className="panel"
+              className="panel side-panel"
               aria-label="Convoy navigation and scout drone"
               data-testid="nav-panel"
             >
@@ -1286,9 +1421,22 @@ export function GameWorkspace({ mockMode }: GameWorkspaceProps) {
                   2. Drive{" "}
                   {activeUnit ? `${activeUnit.icon} ${activeUnit.name}` : "/ Recon Next Leg"}
                 </h2>
-                <span className="panel-tag">
-                  At: {currentNode?.label ?? snapshot.state.current_node_id}
-                </span>
+                <div className="panel-header-actions">
+                  <span className="panel-tag">
+                    At: {currentNode?.label ?? snapshot.state.current_node_id}
+                  </span>
+                  <button
+                    type="button"
+                    className="panel-collapse-btn"
+                    onClick={() => setRightCollapsed(true)}
+                    title="Collapse Drive & Recon Panel"
+                    aria-label="Collapse Drive and Recon Panel"
+                    aria-expanded={true}
+                    data-testid="toggle-right-panel"
+                  >
+                    »
+                  </button>
+                </div>
               </div>
 
               {snapshot.state.status !== "active" ? (
@@ -1422,6 +1570,7 @@ export function GameWorkspace({ mockMode }: GameWorkspaceProps) {
                 </div>
               )}
             </section>
+            )}
           </main>
 
           <section className="visualisation-band" aria-label="Live EIP provenance graph for focused corridor">

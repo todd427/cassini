@@ -14,9 +14,19 @@ interface GameMapProps {
   busy: boolean;
   droneScanEdgeId: string | null;
   mapToast: MapToast | null;
+  theme?: "dark" | "light";
+  isMapFocused?: boolean;
+  onToggleMapFocus?: () => void;
   onDriveEdge: (edgeId: string) => void;
   onFocusEdge: (edgeId: string) => void;
   onSelectUnit: (unitId: string) => void;
+}
+
+interface LabelEntry {
+  el: HTMLDivElement;
+  lngLat: [number, number];
+  priority: number;
+  anchor: "bottom" | "center";
 }
 
 type BoundsTuple = [[number, number], [number, number]];
@@ -52,7 +62,8 @@ function buildGameGraticule(): GeoJSON.FeatureCollection {
   return { type: "FeatureCollection", features };
 }
 
-function buildTacticalStyle(enableOsmTiles: boolean): StyleSpecification {
+function buildTacticalStyle(enableOsmTiles: boolean, theme: "dark" | "light"): StyleSpecification {
+  const isLight = theme === "light";
   const sources: StyleSpecification["sources"] = {
     graticule: { type: "geojson", data: buildGameGraticule() },
     coverage: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
@@ -69,7 +80,7 @@ function buildTacticalStyle(enableOsmTiles: boolean): StyleSpecification {
     {
       id: "canvas-bg",
       type: "background",
-      paint: { "background-color": "#09111c" },
+      paint: { "background-color": isLight ? "#eef2f6" : "#0b0e13" },
     },
   ];
 
@@ -84,11 +95,16 @@ function buildTacticalStyle(enableOsmTiles: boolean): StyleSpecification {
       id: "osm-basemap",
       type: "raster",
       source: "osm-raster",
-      paint: {
-        "raster-opacity": 0.34,
-        "raster-saturation": -0.82,
-        "raster-brightness-max": 0.65,
-      },
+      paint: isLight
+        ? {
+            "raster-opacity": 0.55,
+            "raster-saturation": -0.62,
+          }
+        : {
+            "raster-opacity": 0.32,
+            "raster-saturation": -0.88,
+            "raster-brightness-max": 0.58,
+          },
     });
   }
 
@@ -98,9 +114,9 @@ function buildTacticalStyle(enableOsmTiles: boolean): StyleSpecification {
       type: "line",
       source: "graticule",
       paint: {
-        "line-color": "#1a293d",
+        "line-color": isLight ? "#d4dde8" : "#1c2230",
         "line-width": 1,
-        "line-opacity": enableOsmTiles ? 0.25 : 0.72,
+        "line-opacity": enableOsmTiles ? 0.22 : 0.72,
       },
     },
     {
@@ -109,7 +125,7 @@ function buildTacticalStyle(enableOsmTiles: boolean): StyleSpecification {
       source: "coverage",
       paint: {
         "fill-color": "#64748b",
-        "fill-opacity": 0.1,
+        "fill-opacity": isLight ? 0.08 : 0.09,
       },
     },
     {
@@ -117,7 +133,7 @@ function buildTacticalStyle(enableOsmTiles: boolean): StyleSpecification {
       type: "line",
       source: "coverage",
       paint: {
-        "line-color": "#94a3b8",
+        "line-color": isLight ? "#64748b" : "#94a3b8",
         "line-width": 1.6,
         "line-dasharray": [4, 3],
       },
@@ -134,16 +150,16 @@ function buildTacticalStyle(enableOsmTiles: boolean): StyleSpecification {
           "#f43f5e",
           "stale",
           "#64748b",
-          "#0ea5e9",
+          "#0284c7",
         ],
         "fill-opacity": [
           "match",
           ["get", "tone"],
           "debrief",
-          0.32,
+          isLight ? 0.26 : 0.32,
           "stale",
           0.18,
-          0.46,
+          isLight ? 0.36 : 0.44,
         ],
       },
     },
@@ -156,10 +172,10 @@ function buildTacticalStyle(enableOsmTiles: boolean): StyleSpecification {
           "match",
           ["get", "tone"],
           "debrief",
-          "#fb7185",
+          "#e11d48",
           "stale",
           "#94a3b8",
-          "#38bdf8",
+          isLight ? "#0369a1" : "#38bdf8",
         ],
         "line-width": 2.2,
       },
@@ -170,9 +186,9 @@ function buildTacticalStyle(enableOsmTiles: boolean): StyleSpecification {
       source: "edges-all",
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": "#04080f",
+        "line-color": isLight ? "#ffffff" : "#05070a",
         "line-width": 7.5,
-        "line-opacity": 0.9,
+        "line-opacity": 0.92,
       },
     },
     {
@@ -184,7 +200,7 @@ function buildTacticalStyle(enableOsmTiles: boolean): StyleSpecification {
         "line-color": [
           "case",
           ["==", ["get", "discovered_hazard"], "shallow_flood"],
-          "#fbbf24",
+          "#f59e0b",
           ["==", ["get", "discovered_hazard"], "flooded"],
           "#f43f5e",
           ["==", ["get", "discovered_hazard"], "washed_out"],
@@ -194,11 +210,11 @@ function buildTacticalStyle(enableOsmTiles: boolean): StyleSpecification {
           ["==", ["get", "eip_status"], "potential_conflict"],
           "#f59e0b",
           ["==", ["get", "eip_status"], "no_mapped_overlap"],
-          "#60a5fa",
-          "#475569",
+          isLight ? "#334155" : "#cbd5e1",
+          isLight ? "#94a3b8" : "#525e73",
         ],
-        "line-width": 3.5,
-        "line-opacity": 0.85,
+        "line-width": 3.4,
+        "line-opacity": 0.88,
         "line-dasharray": [2, 1.5],
       },
     },
@@ -208,9 +224,9 @@ function buildTacticalStyle(enableOsmTiles: boolean): StyleSpecification {
       source: "edges-reachable",
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": "#38bdf8",
-        "line-width": 9,
-        "line-opacity": 0.22,
+        "line-color": isLight ? "#475569" : "#e2e8f0",
+        "line-width": 10,
+        "line-opacity": isLight ? 0.2 : 0.24,
       },
     },
     {
@@ -222,18 +238,18 @@ function buildTacticalStyle(enableOsmTiles: boolean): StyleSpecification {
         "line-color": [
           "case",
           ["==", ["get", "discovered_hazard"], "shallow_flood"],
-          "#fbbf24",
+          "#f59e0b",
           ["==", ["get", "discovered_hazard"], "flooded"],
-          "#fb7185",
+          "#f43f5e",
           ["==", ["get", "discovered_hazard"], "washed_out"],
-          "#fb7185",
+          "#f43f5e",
           ["==", ["get", "discovered_hazard"], "closed_bridge"],
-          "#fb7185",
+          "#f43f5e",
           ["==", ["get", "eip_status"], "potential_conflict"],
-          "#fbbf24",
+          "#f59e0b",
           ["==", ["get", "eip_status"], "no_mapped_overlap"],
-          "#38bdf8",
-          "#cbd5e1",
+          isLight ? "#0f172a" : "#f1f5f9",
+          isLight ? "#64748b" : "#94a3b8",
         ],
         "line-width": 5,
       },
@@ -244,8 +260,8 @@ function buildTacticalStyle(enableOsmTiles: boolean): StyleSpecification {
       source: "edges-traversed",
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": "#7dd3fc",
-        "line-width": 4.5,
+        "line-color": isLight ? "#1e293b" : "#f8fafc",
+        "line-width": 4.2,
         "line-opacity": 0.95,
       },
     },
@@ -255,9 +271,9 @@ function buildTacticalStyle(enableOsmTiles: boolean): StyleSpecification {
       source: "edges-focused",
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": "#e0f2fe",
-        "line-width": 2,
-        "line-opacity": 0.9,
+        "line-color": isLight ? "#4f46e5" : "#818cf8",
+        "line-width": 2.4,
+        "line-opacity": 0.95,
       },
     },
     {
@@ -275,9 +291,9 @@ function buildTacticalStyle(enableOsmTiles: boolean): StyleSpecification {
           "#f59e0b",
           "eyewitness_report",
           "#f59e0b",
-          "#c084fc",
+          isLight ? "#4f46e5" : "#818cf8",
         ],
-        "circle-stroke-color": "#09111c",
+        "circle-stroke-color": isLight ? "#ffffff" : "#0b0e13",
         "circle-stroke-width": 2,
       },
     },
@@ -301,18 +317,18 @@ function buildTacticalStyle(enableOsmTiles: boolean): StyleSpecification {
         "circle-color": [
           "case",
           ["==", ["get", "is_current"], true],
-          "#38bdf8",
+          isLight ? "#0f172a" : "#f8fafc",
           ["==", ["get", "is_sos_active"], true],
           "#f43f5e",
           ["==", ["get", "role"], "destination"],
-          "#fbbf24",
+          "#f59e0b",
           ["==", ["get", "is_reachable_target"], true],
-          "#e0f2fe",
+          isLight ? "#334155" : "#e2e8f0",
           ["==", ["get", "visited"], true],
-          "#7dd3fc",
-          "#334155",
+          isLight ? "#64748b" : "#94a3b8",
+          isLight ? "#cbd5e1" : "#3a4559",
         ],
-        "circle-stroke-color": "#09111c",
+        "circle-stroke-color": isLight ? "#ffffff" : "#0b0e13",
         "circle-stroke-width": 2.5,
       },
     },
@@ -358,6 +374,9 @@ export function GameMap({
   busy,
   droneScanEdgeId,
   mapToast,
+  theme = "dark",
+  isMapFocused = false,
+  onToggleMapFocus,
   onDriveEdge,
   onFocusEdge,
   onSelectUnit,
@@ -365,6 +384,8 @@ export function GameMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const labelMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const labelEntriesRef = useRef<LabelEntry[]>([]);
+  const declutterRafRef = useRef<number | null>(null);
   const unitMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const droneMarkerRef = useRef<maplibregl.Marker | null>(null);
   const animFrameRef = useRef<number | null>(null);
@@ -389,6 +410,51 @@ export function GameMap({
 
   const bounds = useMemo(() => computeNetworkBounds(snapshot), [snapshot.mission_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Offline deterministic screen-space bounding-box collision declutterer for HTML labels
+  const runLabelDeclutter = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    const entries = [...labelEntriesRef.current].sort((a, b) => b.priority - a.priority);
+    const placed: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+    const padX = 5;
+    const padY = 4;
+
+    for (const item of entries) {
+      const pt = map.project(item.lngLat);
+      const w = Math.max(item.el.offsetWidth || 72, 40);
+      const h = Math.max(item.el.offsetHeight || 20, 18);
+      const x1 = pt.x - w / 2 - padX;
+      const x2 = pt.x + w / 2 + padX;
+      const y1 = item.anchor === "bottom" ? pt.y - 11 - h - padY : pt.y - h / 2 - padY;
+      const y2 = item.anchor === "bottom" ? pt.y - 11 + padY : pt.y + h / 2 + padY;
+
+      let collides = false;
+      for (const box of placed) {
+        if (x1 < box.x2 && x2 > box.x1 && y1 < box.y2 && y2 > box.y1) {
+          collides = true;
+          break;
+        }
+      }
+
+      if (collides) {
+        item.el.style.visibility = "hidden";
+        item.el.style.opacity = "0";
+      } else {
+        item.el.style.visibility = "visible";
+        item.el.style.opacity = "1";
+        placed.push({ x1, y1, x2, y2 });
+      }
+    }
+  };
+
+  const scheduleDeclutter = () => {
+    if (declutterRafRef.current !== null) cancelAnimationFrame(declutterRafRef.current);
+    declutterRafRef.current = requestAnimationFrame(() => {
+      declutterRafRef.current = null;
+      runLabelDeclutter();
+    });
+  };
+
   useEffect(() => {
     if (!containerRef.current) return;
     setMapReady(false);
@@ -398,7 +464,7 @@ export function GameMap({
     try {
       map = new maplibregl.Map({
         container: containerRef.current,
-        style: buildTacticalStyle(enableOsmTiles),
+        style: buildTacticalStyle(enableOsmTiles, theme),
         center: [
           (bounds[0][0] + bounds[1][0]) / 2,
           (bounds[0][1] + bounds[1][1]) / 2,
@@ -417,7 +483,24 @@ export function GameMap({
       mapRef.current = map;
       setMapReady(true);
       map.fitBounds(bounds, { padding: 48, duration: 0, maxZoom: 13.5 });
+      scheduleDeclutter();
     });
+
+    map.on("move", scheduleDeclutter);
+    map.on("zoom", scheduleDeclutter);
+    map.on("resize", scheduleDeclutter);
+
+    // Automatically resize MapLibre canvas when side panels collapse/expand
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined" && containerRef.current
+        ? new ResizeObserver(() => {
+            map.resize();
+            scheduleDeclutter();
+          })
+        : null;
+    if (resizeObserver && containerRef.current) {
+      resizeObserver.observe(containerRef.current);
+    }
 
     map.on("click", "edges-reachable-line", (e) => {
       if (busyRef.current) return;
@@ -460,10 +543,13 @@ export function GameMap({
     }
 
     return () => {
+      resizeObserver?.disconnect();
       if (animFrameRef.current !== null) cancelAnimationFrame(animFrameRef.current);
       if (droneAnimRef.current !== null) cancelAnimationFrame(droneAnimRef.current);
+      if (declutterRafRef.current !== null) cancelAnimationFrame(declutterRafRef.current);
       for (const mk of labelMarkersRef.current) mk.remove();
       labelMarkersRef.current = [];
+      labelEntriesRef.current = [];
       for (const mk of unitMarkersRef.current.values()) mk.remove();
       unitMarkersRef.current.clear();
       droneMarkerRef.current?.remove();
@@ -471,7 +557,7 @@ export function GameMap({
       map.remove();
       mapRef.current = null;
     };
-  }, [enableOsmTiles]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [enableOsmTiles, theme]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Micro-shake the tactical map stage when a vehicle hits a hazard
   useEffect(() => {
@@ -666,9 +752,10 @@ export function GameMap({
       features: intelPointFeatures,
     });
 
-    // Junction, SOS Beacon & Hazard Labels
+    // Junction, SOS Beacon & Hazard Labels (with priority-based screen-space de-collision)
     for (const mk of labelMarkersRef.current) mk.remove();
     labelMarkersRef.current = [];
+    labelEntriesRef.current = [];
 
     const isCoordinator = snapshot.distress_calls.length > 0;
     const isEvacuation = snapshot.evac_groups.length > 0;
@@ -684,8 +771,11 @@ export function GameMap({
       const shelter = shelterByNode.get(n.id);
       const isSingleTarget = !isCoordinator && !isEvacuation && n.id === snapshot.destination_node_id;
       const isReachable = reachableTargets.has(n.id);
+      const isCurrent = n.id === snapshot.state.current_node_id;
+      let priority = 1;
 
       if (sos) {
+        priority = 4;
         el.className = "map-landmark-label landmark-sos";
         el.textContent = `${sos.code}: ${n.label}`;
 
@@ -696,6 +786,7 @@ export function GameMap({
           .addTo(map);
         labelMarkersRef.current.push(pulseMarker);
       } else if (evac) {
+        priority = 4;
         el.className = "map-landmark-label landmark-sos";
         el.textContent = `${evac.requires_accessible ? "♿" : "👥"} ${evac.remaining_count} waiting · ${n.label}`;
 
@@ -706,13 +797,16 @@ export function GameMap({
           .addTo(map);
         labelMarkersRef.current.push(pulseMarker);
       } else if (shelter) {
+        priority = 3;
         const isFull = shelter.occupied >= shelter.capacity;
         el.className = `map-landmark-label ${isFull ? "landmark-target" : "landmark-water"}`;
         el.textContent = `🏠 ${n.label} (${shelter.occupied}/${shelter.capacity}${isFull ? " FULL" : ""})`;
       } else if (isSingleTarget) {
+        priority = 4;
         el.className = "map-landmark-label landmark-target";
         el.textContent = `TARGET: ${n.label}`;
       } else {
+        priority = isCurrent ? 3 : isReachable ? 2 : 1;
         el.className = `map-landmark-label ${
           isReachable ? "landmark-route-selected" : "landmark-route"
         }`;
@@ -723,6 +817,12 @@ export function GameMap({
         .setLngLat(n.coordinates)
         .addTo(map);
       labelMarkersRef.current.push(marker);
+      labelEntriesRef.current.push({
+        el,
+        lngLat: n.coordinates,
+        priority,
+        anchor: "bottom",
+      });
     }
 
     for (const ed of snapshot.edges) {
@@ -744,7 +844,15 @@ export function GameMap({
         .setLngLat([mid[0], mid[1]])
         .addTo(map);
       labelMarkersRef.current.push(marker);
+      labelEntriesRef.current.push({
+        el,
+        lngLat: [mid[0], mid[1]],
+        priority: 3,
+        anchor: "center",
+      });
     }
+
+    scheduleDeclutter();
 
     // Render all units (single primary convoy OR multi-unit Coordinator fleet!)
     const nodeMap = new Map(snapshot.nodes.map((n) => [n.id, n]));
@@ -875,6 +983,16 @@ export function GameMap({
           </label>
         </div>
         <div className="map-actions">
+          {onToggleMapFocus && (
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={onToggleMapFocus}
+              data-testid="focus-map-toggle"
+            >
+              {isMapFocused ? "⇄ Show Panels" : "↔ Expand Map"}
+            </button>
+          )}
           <button
             type="button"
             className="btn-ghost"
@@ -938,7 +1056,7 @@ export function GameMap({
             <span>Potential Conflict / Shallow</span>
           </span>
           <span className="legend-item">
-            <span className="swatch swatch-claim" style={{ background: "#60a5fa" }} />
+            <span className="swatch swatch-claim" style={{ background: "var(--road-clear)" }} />
             <span>No Mapped Overlap (Not Proof of Safety)</span>
           </span>
           <span className="legend-item">

@@ -13,6 +13,9 @@ interface EvidenceMapProps {
   claimGeometry: LineStringGeometry | null;
   assessmentStatus: AssessmentStatus | null;
   localContext: LocalMapContext | null;
+  theme?: "dark" | "light";
+  isMapFocused?: boolean;
+  onToggleMapFocus?: () => void;
   onCustomRoadChange?: (geom: LineStringGeometry) => void;
 }
 
@@ -49,7 +52,8 @@ function buildGraticule(): GeoJSON.FeatureCollection {
   return { type: "FeatureCollection", features };
 }
 
-function buildOfflineStyle(enableOsmTiles: boolean): StyleSpecification {
+function buildOfflineStyle(enableOsmTiles: boolean, theme: "dark" | "light"): StyleSpecification {
+  const isLight = theme === "light";
   const sources: StyleSpecification["sources"] = {
     graticule: {
       type: "geojson",
@@ -89,7 +93,7 @@ function buildOfflineStyle(enableOsmTiles: boolean): StyleSpecification {
     {
       id: "canvas-bg",
       type: "background",
-      paint: { "background-color": "#0d1520" },
+      paint: { "background-color": isLight ? "#eef2f6" : "#0b0e13" },
     },
   ];
 
@@ -104,11 +108,16 @@ function buildOfflineStyle(enableOsmTiles: boolean): StyleSpecification {
       id: "osm-basemap",
       type: "raster",
       source: "osm-raster",
-      paint: {
-        "raster-opacity": 0.42,
-        "raster-saturation": -0.75,
-        "raster-brightness-max": 0.72,
-      },
+      paint: isLight
+        ? {
+            "raster-opacity": 0.55,
+            "raster-saturation": -0.6,
+          }
+        : {
+            "raster-opacity": 0.36,
+            "raster-saturation": -0.85,
+            "raster-brightness-max": 0.62,
+          },
     });
   }
 
@@ -118,9 +127,9 @@ function buildOfflineStyle(enableOsmTiles: boolean): StyleSpecification {
       type: "line",
       source: "graticule",
       paint: {
-        "line-color": "#1e2e42",
+        "line-color": isLight ? "#d4dde8" : "#1c2230",
         "line-width": 1,
-        "line-opacity": enableOsmTiles ? 0.25 : 0.7,
+        "line-opacity": enableOsmTiles ? 0.22 : 0.72,
       },
     },
     {
@@ -129,7 +138,7 @@ function buildOfflineStyle(enableOsmTiles: boolean): StyleSpecification {
       source: "coverage",
       paint: {
         "fill-color": "#64748b",
-        "fill-opacity": 0.11,
+        "fill-opacity": isLight ? 0.08 : 0.1,
       },
     },
     {
@@ -137,7 +146,7 @@ function buildOfflineStyle(enableOsmTiles: boolean): StyleSpecification {
       type: "line",
       source: "coverage",
       paint: {
-        "line-color": "#94a3b8",
+        "line-color": isLight ? "#64748b" : "#94a3b8",
         "line-width": 1.75,
         "line-dasharray": [4, 3],
       },
@@ -147,8 +156,8 @@ function buildOfflineStyle(enableOsmTiles: boolean): StyleSpecification {
       type: "fill",
       source: "baseline-water",
       paint: {
-        "fill-color": "#1e3a5f",
-        "fill-opacity": 0.52,
+        "fill-color": isLight ? "#bae6fd" : "#1e3a5f",
+        "fill-opacity": isLight ? 0.5 : 0.45,
       },
     },
     {
@@ -156,7 +165,7 @@ function buildOfflineStyle(enableOsmTiles: boolean): StyleSpecification {
       type: "line",
       source: "baseline-water",
       paint: {
-        "line-color": "#3b82f6",
+        "line-color": isLight ? "#0284c7" : "#3b82f6",
         "line-width": 1.1,
         "line-opacity": 0.65,
       },
@@ -166,8 +175,8 @@ function buildOfflineStyle(enableOsmTiles: boolean): StyleSpecification {
       type: "fill",
       source: "flood",
       paint: {
-        "fill-color": "#0ea5e9",
-        "fill-opacity": 0.5,
+        "fill-color": "#0284c7",
+        "fill-opacity": isLight ? 0.38 : 0.46,
       },
     },
     {
@@ -175,8 +184,8 @@ function buildOfflineStyle(enableOsmTiles: boolean): StyleSpecification {
       type: "line",
       source: "flood",
       paint: {
-        "line-color": "#38bdf8",
-        "line-width": 1.6,
+        "line-color": isLight ? "#0369a1" : "#38bdf8",
+        "line-width": 1.8,
       },
     },
     {
@@ -185,8 +194,8 @@ function buildOfflineStyle(enableOsmTiles: boolean): StyleSpecification {
       source: "stations",
       paint: {
         "circle-radius": 6,
-        "circle-color": "#c084fc",
-        "circle-stroke-color": "#0b111b",
+        "circle-color": isLight ? "#4f46e5" : "#818cf8",
+        "circle-stroke-color": isLight ? "#ffffff" : "#0b0e13",
         "circle-stroke-width": 2,
       },
     },
@@ -196,7 +205,7 @@ function buildOfflineStyle(enableOsmTiles: boolean): StyleSpecification {
       source: "claim",
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": "#0b111b",
+        "line-color": isLight ? "#ffffff" : "#0b0e13",
         "line-width": 7,
       },
     },
@@ -216,8 +225,8 @@ function buildOfflineStyle(enableOsmTiles: boolean): StyleSpecification {
       source: "claim-endpoints",
       paint: {
         "circle-radius": 5,
-        "circle-color": "#f8fafc",
-        "circle-stroke-color": "#0b111b",
+        "circle-color": isLight ? "#0f172a" : "#f8fafc",
+        "circle-stroke-color": isLight ? "#ffffff" : "#0b0e13",
         "circle-stroke-width": 2,
       },
     },
@@ -276,6 +285,9 @@ export function EvidenceMap({
   claimGeometry,
   assessmentStatus,
   localContext,
+  theme = "dark",
+  isMapFocused = false,
+  onToggleMapFocus,
   onCustomRoadChange,
 }: EvidenceMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -420,9 +432,11 @@ export function EvidenceMap({
   // Deliberately avoid green "safe" color for any status
   const claimColor =
     assessmentStatus === "potential_conflict"
-      ? "#f97316"
+      ? "#d97706"
       : assessmentStatus === "no_mapped_overlap"
-        ? "#e2e8f0"
+        ? theme === "light"
+          ? "#1e293b"
+          : "#e2e8f0"
         : "#f59e0b";
 
   useEffect(() => {
@@ -436,7 +450,7 @@ export function EvidenceMap({
     try {
       map = new maplibregl.Map({
         container,
-        style: buildOfflineStyle(useOsmTiles),
+        style: buildOfflineStyle(useOsmTiles, theme),
         center: [-8.13, 53.495],
         zoom: 11.5,
         attributionControl: false,
@@ -483,15 +497,24 @@ export function EvidenceMap({
       }
     });
 
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            map.resize();
+          })
+        : null;
+    resizeObserver?.observe(container);
+
     mapRef.current = map;
     return () => {
+      resizeObserver?.disconnect();
       for (const m of markersRef.current) m.remove();
       markersRef.current = [];
       setMapReady(false);
       mapRef.current = null;
       map.remove();
     };
-  }, [useOsmTiles]);
+  }, [useOsmTiles, theme]);
 
   // Update cursor when drawingMode toggles
   useEffect(() => {
@@ -659,6 +682,16 @@ export function EvidenceMap({
           </label>
         </div>
         <div className="map-actions">
+          {onToggleMapFocus && (
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={onToggleMapFocus}
+              data-testid="focus-map-toggle"
+            >
+              {isMapFocused ? "⇄ Show Panels" : "↔ Expand Map"}
+            </button>
+          )}
           {onCustomRoadChange && (
             <button
               type="button"

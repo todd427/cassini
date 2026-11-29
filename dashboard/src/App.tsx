@@ -37,6 +37,9 @@ type AppWorkspaceMode = "inspector" | "game";
 type InspectorDomain = "environmental" | "galileo";
 type ViewMode = "presentation" | "technical";
 type AssessmentTemporalMode = "retrospective" | "decision_time";
+type UiTheme = "dark" | "light";
+
+const THEME_STORAGE_KEY = "eip_ui_theme_v1";
 
 function parseLineString(raw: string): {
   geometry: LineStringGeometry | null;
@@ -168,6 +171,37 @@ export function App() {
   };
   const [viewMode, setViewMode] = useState<ViewMode>("presentation");
   const [mockMode, setMockMode] = useState(false);
+  const [inspectorLeftCollapsed, setInspectorLeftCollapsed] = useState(false);
+  const [inspectorRightCollapsed, setInspectorRightCollapsed] = useState(false);
+  const isInspectorMapFocused = inspectorLeftCollapsed && inspectorRightCollapsed;
+  const handleToggleInspectorMapFocus = () => {
+    if (inspectorLeftCollapsed && inspectorRightCollapsed) {
+      setInspectorLeftCollapsed(false);
+      setInspectorRightCollapsed(false);
+    } else {
+      setInspectorLeftCollapsed(true);
+      setInspectorRightCollapsed(true);
+    }
+  };
+  const [theme, setTheme] = useState<UiTheme>(() => {
+    if (typeof window === "undefined") return "dark";
+    try {
+      return window.localStorage.getItem(THEME_STORAGE_KEY) === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
+    }
+  });
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.theme = theme;
+    }
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
 
   // Temporal mode state
   const [assessmentMode, setAssessmentMode] = useState<AssessmentTemporalMode>("retrospective");
@@ -630,7 +664,7 @@ export function App() {
           <div>
             <h1 className="brand-title">Evidence Inspector</h1>
             <p className="brand-subtitle">
-              Evidence Integrity Platform v0.5.0 · Contract v{contractVersion} · Unified Provenance &amp; Policy Engine
+              Evidence Integrity Platform v0.7.0 · Contract v{contractVersion} · Unified Provenance &amp; Policy Engine
             </p>
           </div>
         </div>
@@ -703,16 +737,20 @@ export function App() {
         </div>
 
         <div className="header-badges" aria-label="Session context labels">
-          <span className="pill pill-replay" title="Evaluating archived historical event data">
-            HISTORICAL REPLAY
-          </span>
-          {anySynthetic && (
-            <span
-              className="pill pill-synthetic"
-              title="Includes explicitly synthetic claim or fixture"
-            >
-              SYNTHETIC INPUT
-            </span>
+          {workspaceMode === "inspector" && (
+            <>
+              <span className="pill pill-replay" title="Evaluating archived historical event data">
+                HISTORICAL REPLAY
+              </span>
+              {anySynthetic && (
+                <span
+                  className="pill pill-synthetic"
+                  title="Includes explicitly synthetic claim or fixture"
+                >
+                  SYNTHETIC INPUT
+                </span>
+              )}
+            </>
           )}
           <span
             className={`pill ${
@@ -735,6 +773,16 @@ export function App() {
                   : "Checking API…"}
           </span>
 
+          <button
+            type="button"
+            className="theme-toggle-btn"
+            onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
+            aria-label={theme === "dark" ? "Switch to Daylight Projector theme" : "Switch to Dark Ops theme"}
+            data-testid="theme-toggle"
+          >
+            {theme === "dark" ? "☀ Daylight" : "☾ Dark Ops"}
+          </button>
+
           <label className="mode-switch">
             <input
               type="checkbox"
@@ -755,7 +803,7 @@ export function App() {
       )}
 
       {workspaceMode === "game" ? (
-        <GameWorkspace mockMode={mockMode} />
+        <GameWorkspace mockMode={mockMode} theme={theme} />
       ) : (
         <>
           {evidenceError && !mockMode && (
@@ -818,14 +866,44 @@ export function App() {
         </div>
       </section>
 
-      <main className="workspace-grid">
+      <main
+        className={`workspace-grid ${inspectorLeftCollapsed ? "left-collapsed" : ""} ${
+          inspectorRightCollapsed ? "right-collapsed" : ""
+        }`}
+      >
         {/* Left Column: Structured Claim Input */}
-        <section className="panel claim-panel" aria-label="Claim input">
+        {inspectorLeftCollapsed ? (
+          <button
+            type="button"
+            className="panel-rail"
+            onClick={() => setInspectorLeftCollapsed(false)}
+            aria-label="Expand Claim Scenario Panel"
+            aria-expanded={false}
+            data-testid="toggle-left-panel"
+          >
+            <span className="panel-rail-icon">»</span>
+            <span className="panel-rail-label">1. Claim Scenario</span>
+          </button>
+        ) : (
+        <section className="panel side-panel claim-panel" aria-label="Claim input">
           <div className="panel-header">
             <h2>1. Claim Scenario</h2>
-            <span className="panel-tag" data-testid="active-claim-type">
-              {claimType}
-            </span>
+            <div className="panel-header-actions">
+              <span className="panel-tag" data-testid="active-claim-type">
+                {claimType}
+              </span>
+              <button
+                type="button"
+                className="panel-collapse-btn"
+                onClick={() => setInspectorLeftCollapsed(true)}
+                title="Collapse Claim Scenario Panel"
+                aria-label="Collapse Claim Scenario Panel"
+                aria-expanded={true}
+                data-testid="toggle-left-panel"
+              >
+                «
+              </button>
+            </div>
           </div>
 
           <div className="field-group">
@@ -1016,6 +1094,7 @@ export function App() {
             </div>
           )}
         </section>
+        )}
 
         {/* Center Column: Map (Environmental) OR Galileo 4-Stage + Tamper Panel */}
         {domain === "environmental" ? (
@@ -1024,6 +1103,9 @@ export function App() {
             claimGeometry={parsedGeometry}
             assessmentStatus={assessment?.status ?? null}
             localContext={localContext}
+            theme={theme}
+            isMapFocused={isInspectorMapFocused}
+            onToggleMapFocus={handleToggleInspectorMapFocus}
             onCustomRoadChange={handleCustomRoadChange}
           />
         ) : (
@@ -1039,16 +1121,43 @@ export function App() {
         )}
 
         {/* Right Column: Assessment Verdict, Findings & Provenance */}
-        <section className="panel results-panel" aria-label="Assessment result and provenance">
+        {inspectorRightCollapsed ? (
+          <button
+            type="button"
+            className="panel-rail"
+            onClick={() => setInspectorRightCollapsed(false)}
+            aria-label="Expand Assessment and Provenance Panel"
+            aria-expanded={false}
+            data-testid="toggle-right-panel"
+          >
+            <span className="panel-rail-icon">«</span>
+            <span className="panel-rail-badge">{activeEvidenceItems.length}</span>
+            <span className="panel-rail-label">2. Assessment &amp; Provenance</span>
+          </button>
+        ) : (
+        <section className="panel side-panel results-panel" aria-label="Assessment result and provenance">
           <div className="panel-header">
             <h2>2. Assessment &amp; Provenance</h2>
-            <span className="panel-tag" data-testid="active-policy-version">
-              {assessment
-                ? assessment.policy_version
-                : domain === "galileo"
-                  ? "galileo-osnma-0.1"
-                  : "flood-road-0.1"}
-            </span>
+            <div className="panel-header-actions">
+              <span className="panel-tag" data-testid="active-policy-version">
+                {assessment
+                  ? assessment.policy_version
+                  : domain === "galileo"
+                    ? "galileo-osnma-0.1"
+                    : "flood-road-0.1"}
+              </span>
+              <button
+                type="button"
+                className="panel-collapse-btn"
+                onClick={() => setInspectorRightCollapsed(true)}
+                title="Collapse Assessment and Provenance Panel"
+                aria-label="Collapse Assessment and Provenance Panel"
+                aria-expanded={true}
+                data-testid="toggle-right-panel"
+              >
+                »
+              </button>
+            </div>
           </div>
 
           {!assessment ? (
@@ -1346,6 +1455,7 @@ export function App() {
             )}
           </div>
         </section>
+        )}
       </main>
 
       {/* Full-Width Interactive Visualisation Band: Domain-Independent Evidence Graph + Temporal Timeline */}
