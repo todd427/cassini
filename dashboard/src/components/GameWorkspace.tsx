@@ -1133,6 +1133,7 @@ export function GameWorkspace({ mockMode, theme = "dark" }: GameWorkspaceProps) 
       {snapshot && (
         <>
           <main
+            id="main-content"
             className={`workspace-grid ${leftCollapsed ? "left-collapsed" : ""} ${
               rightCollapsed ? "right-collapsed" : ""
             }`}

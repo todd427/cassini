@@ -691,6 +691,9 @@ export function App() {
 
   return (
     <div className="app-shell">
+      <a href="#main-content" className="skip-link" data-testid="skip-link">
+        Skip to main content
+      </a>
       <header className="topbar">
         <div className="brand-group">
           <div className="brand-mark" aria-hidden="true">
@@ -902,6 +905,7 @@ export function App() {
       </section>
 
       <main
+        id="main-content"
         className={`workspace-grid ${inspectorLeftCollapsed ? "left-collapsed" : ""} ${
           inspectorRightCollapsed ? "right-collapsed" : ""
         }`}
