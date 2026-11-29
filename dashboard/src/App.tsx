@@ -17,7 +17,10 @@ import { EvidenceMap } from "./components/EvidenceMap";
 import { EvidenceTimeline } from "./components/EvidenceTimeline";
 import { GalileoPanel } from "./components/GalileoPanel";
 import { GameWorkspace } from "./components/GameWorkspace";
+import { OperationalHud } from "./components/OperationalHud";
+import { PlanHudViewport } from "./components/PlanHudViewport";
 import { VerificationWorkspace } from "./components/VerificationWorkspace";
+import { buildInspectorHudModel, type ViewportLayoutMode } from "./components/hud/hudModel";
 import {
   CLAIM_PRESETS,
   GALILEO_PRESETS,
@@ -185,6 +188,8 @@ export function App() {
   const [mockMode, setMockMode] = useState(false);
   const [inspectorLeftCollapsed, setInspectorLeftCollapsed] = useState(false);
   const [inspectorRightCollapsed, setInspectorRightCollapsed] = useState(false);
+  const [inspectorViewportLayout, setInspectorViewportLayout] =
+    useState<ViewportLayoutMode>("plan");
   const isInspectorMapFocused = inspectorLeftCollapsed && inspectorRightCollapsed;
   const handleToggleInspectorMapFocus = () => {
     if (inspectorLeftCollapsed && inspectorRightCollapsed) {
@@ -239,6 +244,10 @@ export function App() {
             setInspectorRightCollapsed((r) => !(l && r));
             return !(l && inspectorRightCollapsed);
           });
+        } else if (key === "h") {
+          setInspectorViewportLayout((prev) =>
+            prev === "plan" ? "split" : prev === "split" ? "hud" : "plan",
+          );
         } else if (e.key === "[") {
           setInspectorLeftCollapsed((v) => !v);
         } else if (e.key === "]") {
@@ -764,6 +773,38 @@ export function App() {
   const primaryGalileoEvidence = activeEvidenceItems[0] ?? null;
 
   const activePreset = presetsForDomain.find((p) => p.id === selectedPresetId);
+
+  const inspectorHudModel = useMemo(
+    () =>
+      buildInspectorHudModel({
+        domain,
+        claimId,
+        claimType,
+        claimedAt,
+        assessmentMode,
+        decisionTime,
+        assessedAtHeader,
+        assessment,
+        evidenceItems: activeEvidenceItems,
+        activePresetLabel: activePreset?.label ?? null,
+        anySynthetic,
+        mockMode,
+      }),
+    [
+      domain,
+      claimId,
+      claimType,
+      claimedAt,
+      assessmentMode,
+      decisionTime,
+      assessedAtHeader,
+      assessment,
+      activeEvidenceItems,
+      activePreset?.label,
+      anySynthetic,
+      mockMode,
+    ],
+  );
 
   // Executive 5-second plain-English summary derived strictly from actual state
   const executiveSummary = useMemo(() => {
@@ -1292,29 +1333,41 @@ export function App() {
         </section>
         )}
 
-        {/* Center Column: Map (Environmental / Subsea Cable) OR Galileo 4-Stage + Tamper Panel */}
-        {domain === "environmental" || domain === "subsea" ? (
-          <EvidenceMap
-            evidenceItems={activeEvidenceItems}
-            claimGeometry={parsedGeometry}
-            assessmentStatus={assessment?.status ?? null}
-            localContext={domain === "subsea" ? subseaContext : localContext}
-            theme={theme}
-            isMapFocused={isInspectorMapFocused}
-            onToggleMapFocus={handleToggleInspectorMapFocus}
-            onCustomRoadChange={handleCustomRoadChange}
-          />
-        ) : (
-          <GalileoPanel
-            evidence={primaryGalileoEvidence}
-            tamperComparison={tamperComparison}
-            tamperLoading={tamperLoading}
-            tamperError={tamperError}
-            mockMode={mockMode}
-            onRunTamperDemo={() => void handleRunTamperDemo()}
-            onClearTamperDemo={handleClearTamperDemo}
-          />
-        )}
+        {/* Center Column: Dual Plan View + Operational HUD */}
+        <PlanHudViewport
+          layoutMode={inspectorViewportLayout}
+          onLayoutModeChange={setInspectorViewportLayout}
+          planTitle={domain === "galileo" ? "OSNMA 4-Layer View" : "Plan View"}
+          hudTitle="Operational HUD"
+          testIdPrefix="inspector-viewport"
+          planSlot={
+            domain === "environmental" || domain === "subsea" ? (
+              <EvidenceMap
+                evidenceItems={activeEvidenceItems}
+                claimGeometry={parsedGeometry}
+                assessmentStatus={assessment?.status ?? null}
+                localContext={domain === "subsea" ? subseaContext : localContext}
+                theme={theme}
+                isMapFocused={isInspectorMapFocused}
+                onToggleMapFocus={handleToggleInspectorMapFocus}
+                onCustomRoadChange={handleCustomRoadChange}
+              />
+            ) : (
+              <GalileoPanel
+                evidence={primaryGalileoEvidence}
+                tamperComparison={tamperComparison}
+                tamperLoading={tamperLoading}
+                tamperError={tamperError}
+                mockMode={mockMode}
+                onRunTamperDemo={() => void handleRunTamperDemo()}
+                onClearTamperDemo={handleClearTamperDemo}
+              />
+            )
+          }
+          hudSlot={
+            <OperationalHud model={inspectorHudModel} testId="inspector-operational-hud" />
+          }
+        />
 
         {/* Right Column: Assessment Verdict, Findings & Provenance */}
         {inspectorRightCollapsed ? (

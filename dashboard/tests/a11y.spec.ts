@@ -415,5 +415,40 @@ test.describe("WCAG 2.1 AA Contrast & Accessibility Audit (Dark Ops + Daylight)"
         fullPage: false,
       });
     }
+
+    // 9. Dual Plan + Operational HUD Split View (Inspector & Game Mode) — WCAG AA Dark & Light
+    await page.getByTestId("mode-inspector").click();
+    await expect(page.getByTestId("inspector-viewport-mode-split")).toBeVisible();
+    await page.getByTestId("inspector-viewport-mode-split").click();
+    await expect(page.getByTestId("inspector-operational-hud")).toBeVisible();
+    for (const theme of ["dark", "light"] as const) {
+      await setTheme(page, theme);
+      const report = await auditWcagAA(page);
+      expect(
+        report.missingAccessibleNames,
+        `Inspector Split Plan+HUD (${theme}) missing accessible names`,
+      ).toEqual([]);
+      expect(
+        report.contrastFailures,
+        `Inspector Split Plan+HUD (${theme}) WCAG AA contrast failures`,
+      ).toEqual([]);
+    }
+
+    await page.getByTestId("mode-game").click();
+    await expect(page.getByTestId("game-viewport-mode-split")).toBeVisible();
+    await page.getByTestId("game-viewport-mode-split").click();
+    await expect(page.getByTestId("game-operational-hud")).toBeVisible();
+    for (const theme of ["dark", "light"] as const) {
+      await setTheme(page, theme);
+      const report = await auditWcagAA(page);
+      expect(
+        report.missingAccessibleNames,
+        `Game Split Plan+HUD (${theme}) missing accessible names`,
+      ).toEqual([]);
+      expect(
+        report.contrastFailures,
+        `Game Split Plan+HUD (${theme}) WCAG AA contrast failures`,
+      ).toEqual([]);
+    }
   });
 });

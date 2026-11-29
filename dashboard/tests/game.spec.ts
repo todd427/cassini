@@ -278,4 +278,45 @@ test.describe("CriticalLink Tactical Game Mode E2E (Multi-Leg + Active Verificat
     await page.getByTestId("mode-inspector").click();
     await expect(page.getByTestId("executive-summary")).toBeVisible();
   });
+
+  test("operates CriticalLink side-by-side Split and expanded Operational HUD with direct corridor dispatch", async ({
+    page,
+  }) => {
+    await page.goto("/?mode=game&mission=mission-001");
+    await expect(page.getByTestId("game-workspace")).toBeVisible();
+    await expect(page.getByTestId("game-mission-title")).toContainText("MISSION 001: The Last Delivery");
+
+    // Open Split view (Tactical Plan View + Operational HUD side-by-side)
+    await page.getByTestId("game-viewport-mode-split").click();
+    await expect(page.getByTestId("game-viewport-container")).toHaveAttribute(
+      "data-layout-mode",
+      "split",
+    );
+    const planBox = await page.getByTestId("game-viewport-plan-pane").boundingBox();
+    const hudBox = await page.getByTestId("game-viewport-hud-pane").boundingBox();
+    expect(planBox).not.toBeNull();
+    expect(hudBox).not.toBeNull();
+    expect(hudBox!.x).toBeGreaterThan(planBox!.x + planBox!.width * 0.5);
+
+    const hud = page.getByTestId("game-operational-hud");
+    await expect(hud).toContainText("Storm Clock");
+    await expect(hud).toContainText("Reachable Corridors");
+
+    // Expand Operational HUD over Tactical Plan View and dispatch a leg directly from the HUD
+    await page.getByTestId("game-viewport-pane-expand-hud").click();
+    await expect(page.getByTestId("game-viewport-container")).toHaveAttribute(
+      "data-layout-mode",
+      "hud",
+    );
+    await page.getByTestId("game-operational-hud-drive-e-depot-north").click();
+    await expect(page.getByTestId("hud-integrity")).toContainText("North Spur");
+
+    // Restore Plan View via quick button
+    await page.getByTestId("game-viewport-expand-plan").click();
+    await expect(page.getByTestId("game-viewport-container")).toHaveAttribute(
+      "data-layout-mode",
+      "plan",
+    );
+    await expect(page.getByTestId("game-map")).toBeVisible();
+  });
 });

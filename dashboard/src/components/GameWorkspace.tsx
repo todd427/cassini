@@ -19,6 +19,9 @@ import type {
 } from "../types/game";
 import { EvidenceGraphView } from "./EvidenceGraphView";
 import { GameMap } from "./GameMap";
+import { OperationalHud } from "./OperationalHud";
+import { PlanHudViewport } from "./PlanHudViewport";
+import { buildGameHudModel, type ViewportLayoutMode } from "./hud/hudModel";
 
 interface GameWorkspaceProps {
   mockMode: boolean;
@@ -134,6 +137,7 @@ export function GameWorkspace({ mockMode, theme = "dark" }: GameWorkspaceProps) 
   const [expandedFiledIds, setExpandedFiledIds] = useState<Record<string, boolean>>({});
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
+  const [viewportLayout, setViewportLayout] = useState<ViewportLayoutMode>("plan");
   const [resetViewSignal, setResetViewSignal] = useState(0);
   const [liveClockEnabled, setLiveClockEnabled] = useState(false);
   const [sfxMuted, setSfxMuted] = useState(false);
@@ -476,6 +480,11 @@ export function GameWorkspace({ mockMode, theme = "dark" }: GameWorkspaceProps) 
       if (key === "f") {
         e.preventDefault();
         handleToggleMapFocus();
+      } else if (key === "h") {
+        e.preventDefault();
+        setViewportLayout((prev) =>
+          prev === "plan" ? "split" : prev === "split" ? "hud" : "plan",
+        );
       } else if (e.key === "[") {
         e.preventDefault();
         setLeftCollapsed((v) => !v);
@@ -512,6 +521,16 @@ export function GameWorkspace({ mockMode, theme = "dark" }: GameWorkspaceProps) 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleToggleMapFocus, snapshot, busy, loading, reachableEdges, activeUnit, dispatchAction]);
+
+  const gameHudModel = useMemo(() => {
+    if (!snapshot) return null;
+    return buildGameHudModel(snapshot, {
+      busy,
+      onDriveEdge: (edgeId) => void dispatchAction("move", { edge_id: edgeId }),
+      onDroneEdge: (edgeId) => void dispatchAction("drone", { edge_id: edgeId }),
+      onInspectEdge: (edgeId) => void dispatchAction("inspect_edge", { edge_id: edgeId }),
+    });
+  }, [snapshot, busy, dispatchAction]);
 
   const campaignMissions = useMemo(
     () => missions.filter((m) => m.mode !== "daily"),
@@ -673,10 +692,11 @@ export function GameWorkspace({ mockMode, theme = "dark" }: GameWorkspaceProps) 
               </span>
               <span>
                 <strong>3. Outrun the Storm (Map):</strong> Click glowing roads/junctions to drive
-                as floodwaters expand (Phases 1→4). Hotkeys: <kbd className="hotkey-kbd">F</kbd>{" "}
-                Expand Map · <kbd className="hotkey-kbd">[</kbd>/<kbd className="hotkey-kbd">]</kbd>{" "}
-                Panels · <kbd className="hotkey-kbd">T</kbd> Theme ·{" "}
-                <kbd className="hotkey-kbd">1</kbd>–<kbd className="hotkey-kbd">4</kbd> Drive Leg.
+                as floodwaters expand (Phases 1→4). Hotkeys: <kbd className="hotkey-kbd">H</kbd>{" "}
+                Plan/Split/HUD · <kbd className="hotkey-kbd">F</kbd> Expand Map ·{" "}
+                <kbd className="hotkey-kbd">[</kbd>/<kbd className="hotkey-kbd">]</kbd> Panels ·{" "}
+                <kbd className="hotkey-kbd">T</kbd> Theme · <kbd className="hotkey-kbd">1</kbd>–
+                <kbd className="hotkey-kbd">4</kbd> Drive Leg.
               </span>
             </div>
             <button
@@ -1422,21 +1442,37 @@ export function GameWorkspace({ mockMode, theme = "dark" }: GameWorkspaceProps) 
             </section>
             )}
 
-            {/* Center Column: Interactive Map + Live Radio Comms Feed */}
+            {/* Center Column: Dual Plan View + Operational HUD + Live Radio Comms Feed */}
             <div className="center-tactical-col">
-              <GameMap
-                snapshot={snapshot}
-                busy={busy}
-                droneScanEdgeId={droneScanEdgeId}
-                mapToast={mapToast}
-                theme={theme}
-                isMapFocused={isMapFocused}
-                resetViewSignal={resetViewSignal}
-                onToggleMapFocus={handleToggleMapFocus}
-                onDriveEdge={(edgeId) => void dispatchAction("move", { edge_id: edgeId })}
-                onFocusEdge={(edgeId) => void dispatchAction("inspect_edge", { edge_id: edgeId })}
-                onSelectUnit={(unitId) =>
-                  void dispatchAction("select_unit", { unit_id: unitId })
+              <PlanHudViewport
+                layoutMode={viewportLayout}
+                onLayoutModeChange={setViewportLayout}
+                planTitle="Tactical Plan View"
+                hudTitle="Operational HUD"
+                testIdPrefix="game-viewport"
+                planSlot={
+                  <GameMap
+                    snapshot={snapshot}
+                    busy={busy}
+                    droneScanEdgeId={droneScanEdgeId}
+                    mapToast={mapToast}
+                    theme={theme}
+                    isMapFocused={isMapFocused}
+                    resetViewSignal={resetViewSignal}
+                    onToggleMapFocus={handleToggleMapFocus}
+                    onDriveEdge={(edgeId) => void dispatchAction("move", { edge_id: edgeId })}
+                    onFocusEdge={(edgeId) =>
+                      void dispatchAction("inspect_edge", { edge_id: edgeId })
+                    }
+                    onSelectUnit={(unitId) =>
+                      void dispatchAction("select_unit", { unit_id: unitId })
+                    }
+                  />
+                }
+                hudSlot={
+                  gameHudModel ? (
+                    <OperationalHud model={gameHudModel} testId="game-operational-hud" />
+                  ) : null
                 }
               />
 

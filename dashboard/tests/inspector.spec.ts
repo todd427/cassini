@@ -245,4 +245,61 @@ test.describe("Evidence Inspector E2E", () => {
       fullPage: true,
     });
   });
+
+  test("switches Plan View and Operational HUD between side-by-side Split and expanded modes across domains", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(page.getByTestId("connection-status")).toContainText("Live API");
+    await expect(page.getByTestId("assessment-status")).toHaveText("Potential conflict");
+
+    // Default starts in Plan View
+    await expect(page.getByTestId("inspector-viewport-container")).toHaveAttribute(
+      "data-layout-mode",
+      "plan",
+    );
+    await expect(page.getByTestId("inspector-operational-hud")).toHaveCount(0);
+
+    // Switch to Split -> Plan View and Operational HUD appear side-by-side
+    await page.getByTestId("inspector-viewport-mode-split").click();
+    await expect(page.getByTestId("inspector-viewport-container")).toHaveAttribute(
+      "data-layout-mode",
+      "split",
+    );
+    const planBox = await page.getByTestId("inspector-viewport-plan-pane").boundingBox();
+    const hudBox = await page.getByTestId("inspector-viewport-hud-pane").boundingBox();
+    expect(planBox).not.toBeNull();
+    expect(hudBox).not.toBeNull();
+    // Side-by-side horizontally on desktop viewport
+    expect(hudBox!.x).toBeGreaterThan(planBox!.x + planBox!.width * 0.5);
+
+    // Verify genuine sensor & EIP telemetry in Operational HUD
+    const hud = page.getByTestId("inspector-operational-hud");
+    await expect(hud).toContainText("Potential conflict");
+    await expect(hud).toContainText("69.37 mAOD");
+    await expect(hud).toContainText("6.1 mm/day");
+    await expect(hud).toContainText("EMSR718_AOI02_DEL_MONIT01_v2");
+
+    // Expand Operational HUD over Plan View via pane expand button
+    await page.getByTestId("inspector-viewport-pane-expand-hud").click();
+    await expect(page.getByTestId("inspector-viewport-container")).toHaveAttribute(
+      "data-layout-mode",
+      "hud",
+    );
+    const expandedHudBox = await page.getByTestId("inspector-viewport-hud-pane").boundingBox();
+    expect(expandedHudBox).not.toBeNull();
+    expect(expandedHudBox!.width).toBeGreaterThan(hudBox!.width + 200);
+
+    // Switch to Subsea Cable domain while HUD is expanded -> displays OTDR & AIS telemetry
+    await page.getByTestId("tab-subsea").click();
+    await expect(hud).toContainText("+6.4 dB");
+    await expect(hud).toContainText("47 min dark");
+
+    // Keyboard shortcut H cycles back to Plan View (hud -> plan)
+    await page.keyboard.press("h");
+    await expect(page.getByTestId("inspector-viewport-container")).toHaveAttribute(
+      "data-layout-mode",
+      "plan",
+    );
+  });
 });
