@@ -30,6 +30,7 @@ def test_tactical_missions_list_and_start_hide_ground_truth_and_spoilers() -> No
         "mission-003",
         "mission-004",
         "mission-005",
+        "mission-006",
     ]
 
     snap = client.post("/v1/game/tactical/missions/mission-001/start").json()

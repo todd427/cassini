@@ -231,7 +231,31 @@ test.describe("WCAG 2.1 AA Contrast & Accessibility Audit (Dark Ops + Daylight)"
     await page.getByTestId("view-presentation").click();
     await page.getByTestId("mode-retrospective").click();
 
-    // 2. Evidence Inspector (Galileo OSNMA + Tamper Comparison) — Dark & Light
+    // 2. Evidence Inspector (Subsea Cable — Irish Sea Corridor) — Dark & Light
+    await page.getByTestId("tab-subsea").click();
+    await expect(page.getByTestId("active-policy-version")).toContainText("subsea-cable-0.1");
+    await expect(page.getByTestId("assessment-status")).toContainText("Potential conflict");
+    for (const theme of ["dark", "light"] as const) {
+      await setTheme(page, theme);
+      const report = await auditWcagAA(page);
+      expect(
+        report.missingAccessibleNames,
+        `Inspector Subsea Cable (${theme}) missing accessible names`,
+      ).toEqual([]);
+      expect(
+        report.contrastFailures,
+        `Inspector Subsea Cable (${theme}) WCAG AA contrast failures`,
+      ).toEqual([]);
+      if (theme === "dark") {
+        await page.waitForTimeout(350);
+        await page.screenshot({
+          path: "test-results/subsea-cable-inspector-dark.png",
+          fullPage: false,
+        });
+      }
+    }
+
+    // 3. Evidence Inspector (Galileo OSNMA + Tamper Comparison) — Dark & Light
     await page.getByTestId("tab-galileo").click();
     await expect(page.getByTestId("run-tamper-demo-button")).toBeVisible();
     await page.getByTestId("run-tamper-demo-button").click();
@@ -301,6 +325,9 @@ test.describe("WCAG 2.1 AA Contrast & Accessibility Audit (Dark Ops + Daylight)"
         `Game Focus Map Rails + Medal Board (${theme}) WCAG AA contrast failures`,
       ).toEqual([]);
     }
+    // Restore side panels & close medal board before auditing Mission 004/000/006 dispatches
+    await page.getByTestId("medal-board-toggle").click();
+    await page.getByTestId("focus-map-toggle").click();
 
     // 5. Coordinator Mode (Mission 004: Fleet Switcher + SOS Distress Cards) — Dark & Light
     await page.getByTestId("mission-tab-mission-004").click();
@@ -324,6 +351,31 @@ test.describe("WCAG 2.1 AA Contrast & Accessibility Audit (Dark Ops + Daylight)"
         report.contrastFailures,
         `Game Mission 000 EMSR718 Replay (${theme}) WCAG AA contrast failures`,
       ).toEqual([]);
+    }
+
+    // 6b. Mission 006: Irish Sea Cable Watch (Maritime Patrol + Local Galileo OSNMA) — Dark & Light
+    await page.getByTestId("mission-tab-mission-006").click();
+    await expect(page.getByTestId("game-mission-title")).toContainText("MISSION 006: Cable Watch");
+    await expect(page.getByTestId("fleet-unit-cutter-1")).toBeVisible();
+    await expect(page.getByTestId("fleet-unit-cable-ship")).toBeVisible();
+    await page.getByTestId("osnma-check-btn-d-m6-osnma-spoof").click();
+    await expect(page.getByTestId("osnma-result-d-m6-osnma-spoof")).toContainText(
+      "authentication_failed",
+    );
+    for (const theme of ["dark", "light"] as const) {
+      await setTheme(page, theme);
+      const report = await auditWcagAA(page);
+      expect(
+        report.contrastFailures,
+        `Game Mission 006 Subsea Cable (${theme}) WCAG AA contrast failures`,
+      ).toEqual([]);
+      if (theme === "dark") {
+        await page.waitForTimeout(350);
+        await page.screenshot({
+          path: "test-results/subsea-cable-game-m6-dark.png",
+          fullPage: false,
+        });
+      }
     }
 
     // 7. Mock Mode Banner & Notice — Dark & Light

@@ -2,6 +2,7 @@ import type {
   AssessmentGraphResponse,
   AssessmentResponse,
   ClaimRequest,
+  Evidence,
   EvidenceListResponse,
   GalileoTamperComparison,
   HealthResponse,
@@ -207,4 +208,57 @@ export async function runEipSelfCheck(signal?: AbortSignal): Promise<SelfCheckRe
   });
   if (!res.ok) throw await parseErrorResponse(res);
   return (await res.json()) as SelfCheckReport;
+}
+
+export interface SubseaScenarioResponse {
+  synthetic: boolean;
+  operational_data_isolated: boolean;
+  corridor: string;
+  count: number;
+  items: Evidence[];
+  context: LocalMapContext;
+}
+
+export async function fetchSubseaScenario(signal?: AbortSignal): Promise<SubseaScenarioResponse> {
+  const res = await fetch(`${API_BASE_URL}/v1/scenarios/subsea-cable`, {
+    headers: { Accept: "application/json" },
+    signal,
+  });
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as SubseaScenarioResponse;
+}
+
+export async function submitSubseaAssessment(
+  payload: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<{ result: AssessmentResponse; assessedAtHeader: string | null }> {
+  const res = await fetch(`${API_BASE_URL}/v1/scenarios/subsea-cable/assess`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify(payload),
+    signal,
+  });
+  if (!res.ok) throw await parseErrorResponse(res);
+  const result = (await res.json()) as AssessmentResponse;
+  return { result, assessedAtHeader: res.headers.get("X-EIP-Assessed-At") };
+}
+
+export async function fetchSubseaAssessmentGraph(
+  payload: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<AssessmentGraphResponse> {
+  const res = await fetch(`${API_BASE_URL}/v1/scenarios/subsea-cable/assess/graph`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify(payload),
+    signal,
+  });
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as AssessmentGraphResponse;
 }

@@ -97,6 +97,72 @@ export const CLAIM_PRESETS: ClaimPreset[] = [
   },
 ];
 
+export const SUBSEA_PRESETS: ClaimPreset[] = [
+  {
+    id: "subsea-dublin-holyhead-conflict",
+    label: "Dublin–Holyhead Trunk — SAR Dark Vessel Overlap (Potential Conflict)",
+    description:
+      "Synthetic Irish Sea subsea fiber segment crossing Kish Bank (km 18.4) where a Sentinel-1 SAR dark vessel overlaps the corridor alongside independent Dublin CLS OTDR (+6.4 dB) and Coastal AIS blackout alerts.",
+    claim: {
+      claim_id: "irish-sea-cable-dublin-holyhead-kish",
+      claim_type: "subsea_cable_corridor_clear",
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [-6.065, 53.345],
+          [-5.955, 53.326],
+          [-5.902, 53.321],
+          [-5.78, 53.318],
+        ],
+      },
+      claimed_at: "2026-04-20T06:15:00Z",
+      source_label: "Synthetic subsea cable corridor status report (Dublin–Holyhead Trunk)",
+      synthetic: true,
+    },
+  },
+  {
+    id: "subsea-north-channel-clear",
+    label: "Lambay North Backup Cable — Covered Corridor, No Overlap (Not Proof of Integrity)",
+    description:
+      "Synthetic northern Irish Sea backup fiber link inside the Sentinel-1 SAR swath with zero mapped vessel overlap — EIP explicitly warns this does NOT prove seabed cable integrity.",
+    claim: {
+      claim_id: "irish-sea-cable-lambay-north-backup",
+      claim_type: "subsea_cable_corridor_clear",
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [-6.07, 53.425],
+          [-5.92, 53.422],
+          [-5.72, 53.418],
+        ],
+      },
+      claimed_at: "2026-04-20T06:15:00Z",
+      source_label: "Synthetic subsea cable corridor status report (Lambay North Backup)",
+      synthetic: true,
+    },
+  },
+  {
+    id: "subsea-st-georges-outside",
+    label: "St. George's Deep Leg — Outside SAR Swath (Insufficient Evidence)",
+    description:
+      "Synthetic southern Celtic Sea interconnector segment extending outside the documented Sentinel-1 acquisition swath.",
+    claim: {
+      claim_id: "irish-sea-cable-st-georges-outside",
+      claim_type: "subsea_cable_corridor_clear",
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [-5.75, 53.08],
+          [-5.52, 53.05],
+        ],
+      },
+      claimed_at: "2026-04-20T06:15:00Z",
+      source_label: "Synthetic subsea cable corridor status report (Outside SAR Swath)",
+      synthetic: true,
+    },
+  },
+];
+
 export const GALILEO_PRESETS: ClaimPreset[] = [
   {
     id: "galileo-e27-authenticated",

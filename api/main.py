@@ -37,6 +37,7 @@ ALLOWED_ORIGINS = [
 ]
 
 DEFAULT_CONTEXT_PATH = REPO_ROOT / "sample_data" / "context" / "lough_funshinagh_context.json"
+SUBSEA_SCENARIO_PATH = REPO_ROOT / "sample_data" / "synthetic" / "irish_sea_subsea_cable.json"
 
 
 def _dispatch_assessment(
@@ -240,6 +241,88 @@ def create_app(
         if not DEFAULT_CONTEXT_PATH.exists():
             return {"display_only": True, "baseline_water_extent": None, "landmarks": None}
         return json.loads(DEFAULT_CONTEXT_PATH.read_text(encoding="utf-8"))
+
+    # ------------------------------------------------------------------
+    # Synthetic Irish Sea Subsea Cable Scenario API (strictly isolated)
+    # ------------------------------------------------------------------
+
+    subsea_store = FileEvidenceStore(SUBSEA_SCENARIO_PATH)
+
+    @application.get("/v1/scenarios/subsea-cable", tags=["scenarios"])
+    def get_subsea_cable_scenario() -> dict[str, Any]:
+        """Return isolated synthetic Irish Sea subsea cable evidence & maritime landmarks."""
+        items = subsea_store.load_all()
+        return {
+            "synthetic": True,
+            "operational_data_isolated": True,
+            "corridor": "Irish Sea — Dublin / Howth ↔ Holyhead Transatlantic Cable Corridor",
+            "count": len(items),
+            "items": [ev.model_dump(mode="json") for ev in items],
+            "context": {
+                "display_only": True,
+                "baseline_water_extent": None,
+                "landmarks": {
+                    "type": "FeatureCollection",
+                    "features": [
+                        {
+                            "type": "Feature",
+                            "properties": {"name": "Howth Cable Landing Station", "kind": "gauge"},
+                            "geometry": {"type": "Point", "coordinates": [-6.065, 53.388]},
+                        },
+                        {
+                            "type": "Feature",
+                            "properties": {"name": "Kish Bank Cable Splice (km 18.4)", "kind": "water"},
+                            "geometry": {"type": "Point", "coordinates": [-5.902, 53.321]},
+                        },
+                        {
+                            "type": "Feature",
+                            "properties": {"name": "Codling Bank Buoy", "kind": "met_station"},
+                            "geometry": {"type": "Point", "coordinates": [-5.81, 53.21]},
+                        },
+                        {
+                            "type": "Feature",
+                            "properties": {"name": "Irish Sea Mid-Channel", "kind": "water"},
+                            "geometry": {"type": "Point", "coordinates": [-5.64, 53.32]},
+                        },
+                    ],
+                },
+            },
+        }
+
+    @application.post(
+        "/v1/scenarios/subsea-cable/assess",
+        response_model=AssessmentResponse,
+        tags=["scenarios"],
+    )
+    def post_subsea_cable_assess(
+        claim: ClaimRequest,
+        response: Response,
+    ) -> AssessmentResponse:
+        """Assess a subsea_cable_corridor_clear claim against the isolated Irish Sea fixture store."""
+        items = subsea_store.load_all()
+        result = _dispatch_assessment(engine, claim, items)
+        response.headers["X-EIP-Assessed-At"] = datetime.now(timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        return result
+
+    @application.post(
+        "/v1/scenarios/subsea-cable/assess/graph",
+        response_model=AssessmentGraphResponse,
+        tags=["scenarios"],
+    )
+    def post_subsea_cable_assess_graph(
+        claim: ClaimRequest,
+        response: Response,
+    ) -> AssessmentGraphResponse:
+        """Return assessment + domain-independent Evidence Graph for the Irish Sea subsea scenario."""
+        items = subsea_store.load_all()
+        result = _dispatch_assessment(engine, claim, items)
+        graph = build_evidence_graph(claim, items, result)
+        response.headers["X-EIP-Assessed-At"] = datetime.now(timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        return AssessmentGraphResponse(assessment=result, evidence=items, graph=graph)
 
     @application.post("/v1/verify/self-check", tags=["verification"])
     def post_verify_self_check(response: Response) -> dict[str, Any]:

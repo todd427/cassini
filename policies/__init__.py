@@ -3,6 +3,7 @@
 from core.policy import PolicyRegistry
 from policies.flood_road import FloodRoadPolicy
 from policies.galileo_osnma import GalileoOsnmaPolicy
+from policies.subsea_cable import SubseaCablePolicy
 
 
 def build_default_registry() -> PolicyRegistry:
@@ -10,7 +11,13 @@ def build_default_registry() -> PolicyRegistry:
     registry = PolicyRegistry()
     registry.register(FloodRoadPolicy())
     registry.register(GalileoOsnmaPolicy())
+    registry.register(SubseaCablePolicy())
     return registry
 
 
-__all__ = ["FloodRoadPolicy", "GalileoOsnmaPolicy", "build_default_registry"]
+__all__ = [
+    "FloodRoadPolicy",
+    "GalileoOsnmaPolicy",
+    "SubseaCablePolicy",
+    "build_default_registry",
+]

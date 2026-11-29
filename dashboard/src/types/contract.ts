@@ -365,4 +365,16 @@ export const REASON_EXPLANATIONS: Record<string, string> = {
     "Galileo OSNMA authenticates broadcast satellite navigation data bits only and cannot establish user positioning accuracy or receiver trustworthiness.",
   SVID_NOT_PRESENT:
     "Requested Galileo satellite PRN/SVID was not among the authenticated satellites in this evidence record.",
+  SAR_VESSEL_OVER_CABLE:
+    "Fresh direct Sentinel-1 SAR vessel/anchor-drag detection overlaps the claimed subsea cable LineString (potential interference conflict, NOT proof of physical severance or sabotage).",
+  NO_MAPPED_VESSEL_OVERLAP:
+    "Fresh direct SAR acquisition with documented swath coverage enclosing the cable shows no mapped vessel overlap (NOT proof of cable integrity).",
+  OTDR_ATTENUATION_ANOMALY:
+    "Independent cable landing station OTDR measured an elevated optical attenuation spike near the cable corridor (indirect corroboration only).",
+  OTDR_NOMINAL:
+    "Cable landing station OTDR optical trace is within nominal limits (indirect context only).",
+  AIS_DARK_VESSEL_ANOMALY:
+    "Independent coastal VHF receiver logged an AIS transponder blackout or spoofed track jump near the corridor (indirect context only).",
+  AIS_NOMINAL:
+    "Coastal AIS traffic near the subsea corridor appears nominal (indirect context only).",
 };

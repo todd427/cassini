@@ -1,0 +1,121 @@
+[
+  {
+    "id": "synth-irish-sea-s1-dark-vessel",
+    "source": "synthetic_copernicus_sentinel1_maritime",
+    "product_id": "SYNTH_S1A_IW_GRDH_IRISH_SEA_20260420_0530Z",
+    "observed_at": "2026-04-20T05:30:00Z",
+    "available_at": "2026-04-20T06:05:00Z",
+    "retrieved_at": "2026-04-20T06:20:00Z",
+    "kind": "sar_vessel_detection",
+    "geometry": {
+      "type": "Polygon",
+      "coordinates": [
+        [
+          [-5.935, 53.305],
+          [-5.865, 53.305],
+          [-5.865, 53.338],
+          [-5.935, 53.338],
+          [-5.935, 53.305]
+        ]
+      ]
+    },
+    "coverage": {
+      "type": "Polygon",
+      "coordinates": [
+        [
+          [-6.16, 53.16],
+          [-5.55, 53.16],
+          [-5.55, 53.46],
+          [-6.16, 53.46],
+          [-6.16, 53.16]
+        ]
+      ]
+    },
+    "attributes": {
+      "sensor_name": "Synthetic Sentinel-1A IW VV/VH Maritime Vessel Mask",
+      "vessel_classification": "118 m dark bulk carrier loitering at 1.4 kn (no matching AIS)",
+      "evidence_role": "direct_spatial",
+      "corridor_name": "Dublin–Holyhead Subsea Trunk (Kish Bank Sector)"
+    },
+    "provenance": {
+      "original_source": "Copernicus Sentinel-1A IW Maritime Pass (Synthetic Exercise)",
+      "publishing_organisation": "EU Maritime SAR Surveillance Cell (Synthetic)",
+      "upstream_datasets": ["SYNTH_S1A_IW_20260420_0530Z"],
+      "derived_from": [],
+      "measurement_method": "C-band SAR CFAR metallic hull detection & wake drift zone",
+      "shared_dependencies": []
+    },
+    "authentication": "unknown",
+    "limitations": [
+      "Explicitly synthetic maritime training fixture (not real classified surveillance data).",
+      "SAR hull detection over a subsea cable corridor indicates potential anchor-drag conflict only; does not prove physical severance or intent."
+    ],
+    "synthetic": true
+  },
+  {
+    "id": "synth-dublin-otdr-km18",
+    "source": "synthetic_dublin_cls_otdr",
+    "product_id": "SYNTH_DUBLIN_CLS_OTDR_20260420_0548Z",
+    "observed_at": "2026-04-20T05:48:00Z",
+    "available_at": "2026-04-20T05:50:00Z",
+    "retrieved_at": "2026-04-20T06:20:00Z",
+    "kind": "cable_otdr_fault",
+    "geometry": {
+      "type": "Point",
+      "coordinates": [-5.902, 53.321]
+    },
+    "coverage": null,
+    "attributes": {
+      "station_name": "Howth / Dublin Transatlantic Cable Landing Station (Synthetic)",
+      "attenuation_spike_db": 6.4,
+      "fault_km_post": 18.4,
+      "evidence_role": "indirect_contextual"
+    },
+    "provenance": {
+      "original_source": "Dublin Cable Landing Station Optical Time-Domain Reflectometer",
+      "publishing_organisation": "Irish Sea Subsea Network Operations (Synthetic)",
+      "upstream_datasets": ["SYNTH_CLS_OTDR_TRACE_184"],
+      "derived_from": [],
+      "measurement_method": "1550 nm coherent OTDR optical backscatter attenuation",
+      "shared_dependencies": []
+    },
+    "authentication": "unknown",
+    "limitations": [
+      "Explicitly synthetic fixture. OTDR detects optical stress/attenuation along the fiber but cannot identify surface vessels alone."
+    ],
+    "synthetic": true
+  },
+  {
+    "id": "synth-irish-coast-ais-gap",
+    "source": "synthetic_irish_sea_coastal_ais",
+    "product_id": "SYNTH_IRISH_COAST_AIS_GAP_20260420_0525Z",
+    "observed_at": "2026-04-20T05:25:00Z",
+    "available_at": "2026-04-20T05:40:00Z",
+    "retrieved_at": "2026-04-20T06:20:00Z",
+    "kind": "ais_track_anomaly",
+    "geometry": {
+      "type": "Point",
+      "coordinates": [-5.918, 53.314]
+    },
+    "coverage": null,
+    "attributes": {
+      "station_name": "Howth Head Coastal VHF/AIS Receiver (Synthetic)",
+      "ais_dark_minutes": 47,
+      "anomaly_type": "AIS transponder blackout & spoofed 11 nm position jump",
+      "evidence_role": "indirect_contextual"
+    },
+    "provenance": {
+      "original_source": "Irish Sea VHF Coastal AIS Station",
+      "publishing_organisation": "Maritime Domain Awareness Desk (Synthetic)",
+      "upstream_datasets": ["SYNTH_VHF_AIS_HOWTH_0525Z"],
+      "derived_from": [],
+      "measurement_method": "Terrestrial VHF AIS transponder continuity & kinematic jump detector",
+      "shared_dependencies": []
+    },
+    "authentication": "unknown",
+    "limitations": [
+      "Explicitly synthetic fixture. AIS blackouts can stem from equipment faults, VHF shadowing, or deliberate spoofing."
+    ],
+    "synthetic": true
+  }
+]

@@ -462,12 +462,24 @@ export function EvidenceMap({
   }, [draftStart]);
 
   // Extract concise indirect contextual telemetry for display bar
+  const isSubsea = useMemo(
+    () => evidenceItems.some((e) => e.kind === "sar_vessel_detection" || e.kind === "cable_otdr_fault"),
+    [evidenceItems],
+  );
   const gsiItem = useMemo(
     () => evidenceItems.find((e) => e.kind === "hydrometric_water_level") ?? null,
     [evidenceItems],
   );
   const metItem = useMemo(
     () => evidenceItems.find((e) => e.kind === "meteorological_rainfall") ?? null,
+    [evidenceItems],
+  );
+  const otdrItem = useMemo(
+    () => evidenceItems.find((e) => e.kind === "cable_otdr_fault") ?? null,
+    [evidenceItems],
+  );
+  const aisItem = useMemo(
+    () => evidenceItems.find((e) => e.kind === "ais_track_anomaly") ?? null,
     [evidenceItems],
   );
 
@@ -707,7 +719,7 @@ export function EvidenceMap({
               checked={showFlood}
               onChange={(e) => setShowFlood(e.target.checked)}
             />
-            <span>Flood extent ({evidenceItems.length})</span>
+            <span>{isSubsea ? `SAR vessel zone (${evidenceItems.length})` : `Flood extent (${evidenceItems.length})`}</span>
           </label>
           <label className="chip-toggle">
             <input
@@ -770,7 +782,7 @@ export function EvidenceMap({
               onClick={toggleDrawing}
               data-testid="draw-road-button"
             >
-              {drawingMode ? "Cancel Draw" : "Draw Road (2 clicks)"}
+              {drawingMode ? "Cancel Draw" : isSubsea ? "Draw Cable (2 clicks)" : "Draw Road (2 clicks)"}
             </button>
           )}
           <button
@@ -792,23 +804,44 @@ export function EvidenceMap({
         </div>
       </div>
 
-      {/* Concise Direct vs Indirect Environmental Context Strip */}
-      {(gsiItem || metItem) && (
+      {/* Concise Direct vs Indirect Context Strip (Environmental OR Subsea Cable) */}
+      {(gsiItem || metItem || otdrItem || aisItem) && (
         <div className="map-context-strip" data-testid="env-context-strip">
-          <span className="context-chip chip-direct">
-            <strong>Direct SAR:</strong> CEMS EMSR718 (2024-04-15 06:02Z)
-          </span>
-          {gsiItem && typeof gsiItem.attributes?.stage_maod === "number" && (
-            <span className="context-chip chip-indirect">
-              <strong>Indirect Hydro (GSI_11):</strong> {gsiItem.attributes.stage_maod} mAOD (&gt;p99{" "}
-              {String(gsiItem.attributes.historical_p99_maod ?? "68.90")})
-            </span>
-          )}
-          {metItem && typeof metItem.attributes?.rain_mm === "number" && (
-            <span className="context-chip chip-indirect">
-              <strong>Indirect Met (Mt Dillon):</strong> {metItem.attributes.rain_mm} mm/day ·{" "}
-              {String(metItem.attributes.cumulative_5day_rain_mm ?? "?")} mm (5d, 27 km NNE)
-            </span>
+          {isSubsea ? (
+            <>
+              <span className="context-chip chip-direct">
+                <strong>Direct SAR (Synthetic):</strong> Sentinel-1A Dark Vessel (2026-04-20 05:30Z)
+              </span>
+              {otdrItem && typeof otdrItem.attributes?.attenuation_spike_db === "number" && (
+                <span className="context-chip chip-indirect">
+                  <strong>Indirect OTDR (Dublin CLS):</strong> +{otdrItem.attributes.attenuation_spike_db} dB @ km{" "}
+                  {String(otdrItem.attributes.fault_km_post ?? "?")}
+                </span>
+              )}
+              {aisItem && typeof aisItem.attributes?.ais_dark_minutes === "number" && (
+                <span className="context-chip chip-indirect">
+                  <strong>Indirect AIS (Howth VHF):</strong> {aisItem.attributes.ais_dark_minutes}m transponder blackout
+                </span>
+              )}
+            </>
+          ) : (
+            <>
+              <span className="context-chip chip-direct">
+                <strong>Direct SAR:</strong> CEMS EMSR718 (2024-04-15 06:02Z)
+              </span>
+              {gsiItem && typeof gsiItem.attributes?.stage_maod === "number" && (
+                <span className="context-chip chip-indirect">
+                  <strong>Indirect Hydro (GSI_11):</strong> {gsiItem.attributes.stage_maod} mAOD (&gt;p99{" "}
+                  {String(gsiItem.attributes.historical_p99_maod ?? "68.90")})
+                </span>
+              )}
+              {metItem && typeof metItem.attributes?.rain_mm === "number" && (
+                <span className="context-chip chip-indirect">
+                  <strong>Indirect Met (Mt Dillon):</strong> {metItem.attributes.rain_mm} mm/day ·{" "}
+                  {String(metItem.attributes.cumulative_5day_rain_mm ?? "?")} mm (5d, 27 km NNE)
+                </span>
+              )}
+            </>
           )}
         </div>
       )}

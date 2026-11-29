@@ -6,8 +6,11 @@ import {
   fetchEvidence,
   fetchHealth,
   fetchLocalMapContext,
+  fetchSubseaAssessmentGraph,
+  fetchSubseaScenario,
   runGalileoTamperDemo,
   submitAssessment,
+  submitSubseaAssessment,
 } from "./api/client";
 import { EvidenceGraphView } from "./components/EvidenceGraphView";
 import { EvidenceMap } from "./components/EvidenceMap";
@@ -19,6 +22,7 @@ import {
   CLAIM_PRESETS,
   GALILEO_PRESETS,
   MOCK_EVIDENCE_ITEMS,
+  SUBSEA_PRESETS,
   runMockAssessment,
 } from "./data/presets";
 import {
@@ -35,7 +39,7 @@ import {
 } from "./types/contract";
 
 type AppWorkspaceMode = "inspector" | "game" | "verify";
-type InspectorDomain = "environmental" | "galileo";
+type InspectorDomain = "environmental" | "subsea" | "galileo";
 type ViewMode = "presentation" | "technical";
 type AssessmentTemporalMode = "retrospective" | "decision_time";
 type UiTheme = "dark" | "light";
@@ -148,6 +152,7 @@ function buildFallbackMissingGraph(
 
 export function App() {
   const initialEnvPreset = CLAIM_PRESETS[0];
+  const initialSubseaPreset = SUBSEA_PRESETS[0];
   const initialGalileoPreset = GALILEO_PRESETS[0];
 
   const [workspaceMode, setWorkspaceMode] = useState<AppWorkspaceMode>(() => {
@@ -268,6 +273,8 @@ export function App() {
   const [contractVersion, setContractVersion] = useState<string>("0.1");
   const [evidenceItems, setEvidenceItems] = useState<Evidence[]>([]);
   const [localContext, setLocalContext] = useState<LocalMapContext | null>(null);
+  const [subseaEvidenceItems, setSubseaEvidenceItems] = useState<Evidence[]>([]);
+  const [subseaContext, setSubseaContext] = useState<LocalMapContext | null>(null);
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [evidenceError, setEvidenceError] = useState<string | null>(null);
 
@@ -297,8 +304,11 @@ export function App() {
     if (domain === "galileo") {
       return evidenceItems.filter((ev) => ev.kind === "gnss_osnma_auth");
     }
+    if (domain === "subsea") {
+      return subseaEvidenceItems;
+    }
     return evidenceItems.filter((ev) => ev.kind !== "gnss_osnma_auth");
-  }, [domain, evidenceItems]);
+  }, [domain, evidenceItems, subseaEvidenceItems]);
 
   const buildPayloadFromParams = useCallback(
     (params: {
@@ -315,7 +325,12 @@ export function App() {
     }): Record<string, unknown> => {
       const base: Record<string, unknown> = {
         claim_id: params.cId.trim(),
-        claim_type: params.targetDomain === "galileo" ? params.cType : "road_passable",
+        claim_type:
+          params.targetDomain === "galileo"
+            ? params.cType
+            : params.targetDomain === "subsea"
+              ? "subsea_cable_corridor_clear"
+              : "road_passable",
         claimed_at: params.cAt.trim(),
         source_label: params.sLabel.trim(),
         synthetic: params.synth,
@@ -344,17 +359,29 @@ export function App() {
   );
 
   const runLiveAssessment = useCallback(
-    async (payload: Record<string, unknown>, cId: string, cType: string, cAt: string, synth: boolean) => {
+    async (
+      payload: Record<string, unknown>,
+      cId: string,
+      cType: string,
+      cAt: string,
+      synth: boolean,
+      targetDomainOverride?: InspectorDomain,
+    ) => {
       setAssessing(true);
       setAssessError(null);
+      const isSubsea = (targetDomainOverride ?? domain) === "subsea" || cType === "subsea_cable_corridor_clear";
       try {
-        const { result, assessedAtHeader: tsHeader } = await submitAssessment(payload);
+        const { result, assessedAtHeader: tsHeader } = isSubsea
+          ? await submitSubseaAssessment(payload)
+          : await submitAssessment(payload);
         setAssessment(result);
         setAssessedAtHeader(tsHeader ?? result.traceability?.assessed_at ?? null);
 
         if (result.evidence_ids.length > 0) {
           try {
-            const graphRes = await fetchAssessmentGraph(payload);
+            const graphRes = isSubsea
+              ? await fetchSubseaAssessmentGraph(payload)
+              : await fetchAssessmentGraph(payload);
             setEvidenceGraph(graphRes.graph);
           } catch {
             setEvidenceGraph(null);
@@ -380,7 +407,7 @@ export function App() {
         setAssessing(false);
       }
     },
-    [],
+    [domain],
   );
 
   const loadLiveEvidence = useCallback(async () => {
@@ -397,6 +424,17 @@ export function App() {
       fetchLocalMapContext()
         .then((ctx) => setLocalContext(ctx))
         .catch(() => setLocalContext(null));
+
+      // Load isolated synthetic Irish Sea subsea cable scenario bundle
+      fetchSubseaScenario()
+        .then((sub) => {
+          setSubseaEvidenceItems(sub.items);
+          setSubseaContext(sub.context);
+        })
+        .catch(() => {
+          setSubseaEvidenceItems([]);
+          setSubseaContext(null);
+        });
 
       // Auto-assess default scenario once on initial connection when genuine evidence exists
       if (!initialAutoRunDone.current && evRes.items.length > 0) {
@@ -451,7 +489,12 @@ export function App() {
   }, [mockMode, loadLiveEvidence]);
 
   const applyPreset = (targetDomain: InspectorDomain, presetId: string) => {
-    const list = targetDomain === "galileo" ? GALILEO_PRESETS : CLAIM_PRESETS;
+    const list =
+      targetDomain === "galileo"
+        ? GALILEO_PRESETS
+        : targetDomain === "subsea"
+          ? SUBSEA_PRESETS
+          : CLAIM_PRESETS;
     const preset = list.find((p) => p.id === presetId) ?? list[0];
     setSelectedPresetId(preset.id);
     setClaimId(preset.claim.claim_id);
@@ -478,6 +521,30 @@ export function App() {
     setAssessmentMode("retrospective");
     if (nextDomain === "galileo") {
       applyPreset("galileo", initialGalileoPreset.id);
+    } else if (nextDomain === "subsea") {
+      applyPreset("subsea", initialSubseaPreset.id);
+      if (!mockMode && healthStatus === "connected") {
+        const payload = buildPayloadFromParams({
+          targetDomain: "subsea",
+          cId: initialSubseaPreset.claim.claim_id,
+          cType: initialSubseaPreset.claim.claim_type,
+          cAt: initialSubseaPreset.claim.claimed_at,
+          sLabel: initialSubseaPreset.claim.source_label,
+          synth: initialSubseaPreset.claim.synthetic,
+          geomRaw: initialSubseaPreset.claim.geometry,
+          svid: "",
+          mode: "retrospective",
+          decTime: initialSubseaPreset.claim.claimed_at,
+        });
+        void runLiveAssessment(
+          payload,
+          initialSubseaPreset.claim.claim_id,
+          initialSubseaPreset.claim.claim_type,
+          initialSubseaPreset.claim.claimed_at,
+          initialSubseaPreset.claim.synthetic,
+          "subsea",
+        );
+      }
     } else {
       applyPreset("environmental", initialEnvPreset.id);
     }
@@ -488,24 +555,37 @@ export function App() {
   };
 
   const handleCustomRoadChange = (geom: LineStringGeometry) => {
+    const isSubsea = domain === "subsea";
+    const nextClaimId = isSubsea ? "custom-subsea-cable-segment" : "custom-map-road-segment";
+    const nextClaimType = isSubsea ? "subsea_cable_corridor_clear" : "road_passable";
+    const nextSource = isSubsea
+      ? "Interactive map-drawn subsea cable segment (synthetic user input)"
+      : "Interactive map-drawn road segment (synthetic user input)";
     setGeometryText(JSON.stringify(geom, null, 2));
-    setClaimId("custom-map-road-segment");
-    setSourceLabel("Interactive map-drawn road segment (synthetic user input)");
+    setClaimId(nextClaimId);
+    setSourceLabel(nextSource);
     setSyntheticClaim(true);
     if (!mockMode && healthStatus === "connected") {
       const payload = buildPayloadFromParams({
-        targetDomain: "environmental",
-        cId: "custom-map-road-segment",
-        cType: "road_passable",
+        targetDomain: isSubsea ? "subsea" : "environmental",
+        cId: nextClaimId,
+        cType: nextClaimType,
         cAt: claimedAt,
-        sLabel: "Interactive map-drawn road segment (synthetic user input)",
+        sLabel: nextSource,
         synth: true,
         geomRaw: geom,
         svid: galileoSvid,
         mode: assessmentMode,
         decTime: decisionTime,
       });
-      void runLiveAssessment(payload, "custom-map-road-segment", "road_passable", claimedAt, true);
+      void runLiveAssessment(
+        payload,
+        nextClaimId,
+        nextClaimType,
+        claimedAt,
+        true,
+        isSubsea ? "subsea" : "environmental",
+      );
     }
   };
 
@@ -517,7 +597,7 @@ export function App() {
     }
     if (!mockMode && healthStatus === "connected") {
       let rawGeom: unknown = null;
-      if (domain === "environmental") {
+      if (domain === "environmental" || domain === "subsea") {
         try {
           rawGeom = JSON.parse(geometryText);
         } catch {
@@ -545,7 +625,7 @@ export function App() {
     setAssessError(null);
 
     let rawGeom: unknown = null;
-    if (domain === "environmental") {
+    if (domain === "environmental" || domain === "subsea") {
       try {
         rawGeom = JSON.parse(geometryText);
       } catch (err) {
@@ -571,11 +651,11 @@ export function App() {
     });
 
     if (mockMode) {
-      if (domain === "galileo") {
+      if (domain === "galileo" || domain === "subsea") {
         setAssessError({
           message: "Mock Mode supports environmental flood fixtures only.",
           details: [
-            "Switch off Mock Mode to run local Galileo OSNMA verification against the live API.",
+            "Switch off Mock Mode to run Galileo OSNMA or Irish Sea subsea cable policies against the live API.",
           ],
         });
         return;
@@ -626,21 +706,61 @@ export function App() {
     for (const ev of evidenceItems) {
       map.set(ev.id, ev);
     }
+    for (const ev of subseaEvidenceItems) {
+      map.set(ev.id, ev);
+    }
     if (tamperComparison) {
       for (const ev of tamperComparison.original.evidence) map.set(ev.id, ev);
       for (const ev of tamperComparison.tampered.evidence) map.set(ev.id, ev);
     }
     return map;
-  }, [evidenceItems, tamperComparison]);
+  }, [evidenceItems, subseaEvidenceItems, tamperComparison]);
 
-  const statusMeta = assessment ? STATUS_META[assessment.status] : null;
+  const statusMeta = useMemo(() => {
+    if (!assessment) return null;
+    const base = STATUS_META[assessment.status];
+    if (domain !== "subsea") return base;
+    if (assessment.status === "potential_conflict") {
+      return {
+        ...base,
+        summary:
+          "Direct Sentinel-1 SAR vessel detection overlaps the claimed subsea cable corridor within the 12-hour maritime window.",
+        caution:
+          "A SAR overlap is a potential anchor-drag/interference conflict — NOT proof of physical cable severance or sabotage.",
+      };
+    }
+    if (assessment.status === "no_mapped_overlap") {
+      return {
+        ...base,
+        summary:
+          "Claimed subsea cable lies inside documented SAR swath coverage with no mapped surface vessel overlap.",
+        caution:
+          "No mapped vessel overlap is NOT proof of seabed cable integrity or absence of subsurface/stealth activity.",
+      };
+    }
+    if (assessment.status === "insufficient_evidence") {
+      return {
+        ...base,
+        summary:
+          "Available SAR or indirect sensor evidence is insufficient, stale (>12h), or outside documented swath coverage.",
+        caution:
+          "Insufficient evidence cannot certify cable corridor safety or integrity.",
+      };
+    }
+    return base;
+  }, [assessment, domain]);
   const anySynthetic =
     syntheticClaim ||
     Boolean(assessment?.synthetic) ||
     activeEvidenceItems.some((e) => e.synthetic) ||
     Boolean(tamperComparison);
 
-  const presetsForDomain = domain === "galileo" ? GALILEO_PRESETS : CLAIM_PRESETS;
+  const presetsForDomain =
+    domain === "galileo"
+      ? GALILEO_PRESETS
+      : domain === "subsea"
+        ? SUBSEA_PRESETS
+        : CLAIM_PRESETS;
   const primaryGalileoEvidence = activeEvidenceItems[0] ?? null;
 
   const activePreset = presetsForDomain.find((p) => p.id === selectedPresetId);
@@ -652,27 +772,35 @@ export function App() {
         ? claimType === "gnss_position_accurate"
           ? "Claim asserting accurate user GNSS positioning from Galileo OSNMA navigation data."
           : `Claim asserting Galileo ${galileoSvid ? `E${galileoSvid.padStart(2, "0")}` : "I/NAV"} navigation messages were authenticated at ${claimedAt}.`
-        : `Claim asserting road segment (${claimId}) was passable at ${claimedAt}.`;
+        : domain === "subsea"
+          ? `Claim asserting Irish Sea subsea cable segment (${claimId}) was clear of vessel interference at ${claimedAt}.`
+          : `Claim asserting road segment (${claimId}) was passable at ${claimedAt}.`;
 
     const evDesc =
       activeEvidenceItems.length === 0
         ? "0 evidence records loaded in active store."
         : domain === "galileo"
           ? `${activeEvidenceItems.length} genuine locally verified Septentrio SBF recording (188/188 ADKD=0 tags, GSC Merkle + ECDSA + TESLA).`
-          : `${activeEvidenceItems.length} genuine recorded source(s): Copernicus EMSR718 (direct SAR), GSI Lough Funshinagh gauge, Met Éireann Mt Dillon.${
-              assessment?.independence?.independent_group_count
-                ? ` (${assessment.independence.independent_group_count} independent group(s)).`
-                : ""
-            }`;
+          : domain === "subsea"
+            ? `${activeEvidenceItems.length} isolated synthetic Irish Sea source(s): Sentinel-1 SAR dark vessel detection, Dublin CLS OTDR (+6.4 dB), Howth VHF AIS blackout.${
+                assessment?.independence?.independent_group_count
+                  ? ` (${assessment.independence.independent_group_count} independent group(s)).`
+                  : ""
+              }`
+            : `${activeEvidenceItems.length} genuine recorded source(s): Copernicus EMSR718 (direct SAR), GSI Lough Funshinagh gauge, Met Éireann Mt Dillon.${
+                assessment?.independence?.independent_group_count
+                  ? ` (${assessment.independence.independent_group_count} independent group(s)).`
+                  : ""
+              }`;
 
     const establishes = !assessment
       ? "Pending assessment — click Assess Claim to evaluate deterministically."
       : statusMeta?.summary ?? assessment.status;
 
     const doesNotEstablish = !assessment
-      ? "EIP never certifies road safety, impassability, or GNSS user positioning accuracy."
+      ? "EIP never certifies road safety, seabed cable integrity, sabotage intent, or GNSS user positioning accuracy."
       : statusMeta?.caution ??
-        "Absence of conflict does not prove safety; OSNMA does not prove positioning accuracy.";
+        "Absence of conflict does not prove safety or cable integrity; OSNMA does not prove positioning accuracy.";
 
     const unknownAvail = activeEvidenceItems.filter((e) => !e.available_at).length;
     const unverifiedAuth = activeEvidenceItems.filter((e) => e.authentication !== "verified").length;
@@ -681,7 +809,9 @@ export function App() {
         ? tamperComparison
           ? "Tampered SBF copy is synthetic; local 4-layer OSNMA verifier detected the 1-bit ephemeris modification."
           : "Locally verified (SIS ICD v1.1) on 2023 public test-phase recording (NMAS=1); relies on trusted GSC public key & Merkle root; offline without live replay defense."
-        : `${unverifiedAuth}/${activeEvidenceItems.length} source(s) have unverified origin auth; ${unknownAvail}/${activeEvidenceItems.length} lack publication time (available_at = null); 24h window is a demo policy.`;
+        : domain === "subsea"
+          ? "Explicitly synthetic Irish Sea maritime exercise isolated from operational data; 12h maritime freshness window is a configurable demo policy."
+          : `${unverifiedAuth}/${activeEvidenceItems.length} source(s) have unverified origin auth; ${unknownAvail}/${activeEvidenceItems.length} lack publication time (available_at = null); 24h window is a demo policy.`;
 
     return { claimDesc, evDesc, establishes, doesNotEstablish, trustNote };
   }, [
@@ -754,6 +884,16 @@ export function App() {
                   data-testid="tab-environmental"
                 >
                   Environmental (Flood / Road)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={domain === "subsea"}
+                  className={`domain-tab ${domain === "subsea" ? "domain-tab-active" : ""}`}
+                  onClick={() => handleSwitchDomain("subsea")}
+                  data-testid="tab-subsea"
+                >
+                  Subsea Cable (Irish Sea)
                 </button>
                 <button
                   type="button"
@@ -1152,13 +1292,13 @@ export function App() {
         </section>
         )}
 
-        {/* Center Column: Map (Environmental) OR Galileo 4-Stage + Tamper Panel */}
-        {domain === "environmental" ? (
+        {/* Center Column: Map (Environmental / Subsea Cable) OR Galileo 4-Stage + Tamper Panel */}
+        {domain === "environmental" || domain === "subsea" ? (
           <EvidenceMap
             evidenceItems={activeEvidenceItems}
             claimGeometry={parsedGeometry}
             assessmentStatus={assessment?.status ?? null}
-            localContext={localContext}
+            localContext={domain === "subsea" ? subseaContext : localContext}
             theme={theme}
             isMapFocused={isInspectorMapFocused}
             onToggleMapFocus={handleToggleInspectorMapFocus}
@@ -1200,7 +1340,9 @@ export function App() {
                   ? assessment.policy_version
                   : domain === "galileo"
                     ? "galileo-osnma-0.1"
-                    : "flood-road-0.1"}
+                    : domain === "subsea"
+                      ? "subsea-cable-0.1"
+                      : "flood-road-0.1"}
               </span>
               <button
                 type="button"

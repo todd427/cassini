@@ -1699,6 +1699,362 @@ def _build_tactical_mission_000_emsr718() -> TacticalMissionDefinition:
     )
 
 
+def _build_tactical_mission_006_subsea_cable() -> TacticalMissionDefinition:
+    """MISSION 006: Cable Watch (Irish Sea Subsea Cable Patrol — Synthetic Maritime Exercise)."""
+    mission_time = "2026-04-20T06:20:00Z"
+
+    sar_cov = _poly([
+        [-6.140, 53.210],
+        [-5.820, 53.210],
+        [-5.820, 53.415],
+        [-6.140, 53.415],
+        [-6.140, 53.210],
+    ])
+    full_cov = _poly([
+        [-6.150, 53.200],
+        [-5.810, 53.200],
+        [-5.810, 53.420],
+        [-6.150, 53.420],
+        [-6.150, 53.200],
+    ])
+
+    # Expanding dark-vessel anchor-drag & exclusion zone over central Dublin–Holyhead trunk
+    drag_p1 = _poly([[-6.012, 53.306], [-5.944, 53.306], [-5.944, 53.340], [-6.012, 53.340], [-6.012, 53.306]])
+    drag_p2 = _poly([[-6.018, 53.300], [-5.938, 53.300], [-5.938, 53.346], [-6.018, 53.346], [-6.018, 53.300]])
+    drag_p3 = _poly([[-6.024, 53.296], [-5.934, 53.296], [-5.934, 53.350], [-6.024, 53.350], [-6.024, 53.296]])
+
+    def _maritime_sar(eid: str, prod: str, obs: str, poly: dict) -> Evidence:
+        return Evidence.model_validate({
+            "id": eid,
+            "source": "synthetic_copernicus_sentinel1_maritime",
+            "product_id": prod,
+            "observed_at": obs,
+            "available_at": obs,
+            "retrieved_at": mission_time,
+            "kind": "flood_extent",
+            "geometry": poly,
+            "coverage": sar_cov,
+            "attributes": {
+                "sensor_name": "Synthetic Sentinel-1A IW Maritime SAR Vessel/Hazard Mask",
+                "evidence_role": "direct_spatial",
+            },
+            "provenance": {
+                "original_source": "Copernicus Sentinel-1A Maritime Pass (Irish Sea Synthetic)",
+                "publishing_organisation": "Irish Sea Maritime SAR Cell (Synthetic)",
+                "upstream_datasets": [prod],
+                "derived_from": [],
+                "measurement_method": "C-band SAR dark-vessel & anchor-drag exclusion zone",
+                "shared_dependencies": [],
+            },
+            "authentication": "unknown",
+            "limitations": [
+                "Synthetic maritime exercise: SAR exclusion zone marks uncooperative vessel drag risk; does not prove cable severance.",
+            ],
+            "synthetic": True,
+        })
+
+    ev_sar_1 = _maritime_sar("tac-m6-sar-p1", "SYNTH_IRISH_SEA_S1_0530Z", "2026-04-20T05:30:00Z", drag_p1)
+    ev_sar_2 = _maritime_sar("tac-m6-sar-p2", "SYNTH_IRISH_SEA_S1_0630Z", "2026-04-20T06:30:00Z", drag_p2)
+    ev_sar_3 = _maritime_sar("tac-m6-sar-p3", "SYNTH_IRISH_SEA_S1_0640Z", "2026-04-20T06:40:00Z", drag_p3)
+
+    ev_stale_ais = Evidence.model_validate({
+        "id": "tac-m6-stale-ais",
+        "source": "synthetic_commercial_ais",
+        "product_id": "SYNTH_AIS_ARCHIVE_52H",
+        "observed_at": "2026-04-18T02:00:00Z",
+        "available_at": "2026-04-18T03:00:00Z",
+        "retrieved_at": mission_time,
+        "kind": "flood_extent",
+        "geometry": _poly([[-5.980, 53.318], [-5.974, 53.318], [-5.974, 53.324], [-5.980, 53.324], [-5.980, 53.318]]),
+        "coverage": full_cov,
+        "attributes": {"evidence_role": "direct_spatial"},
+        "provenance": {
+            "original_source": "Archived AIS Traffic Density Layer (52h Old)",
+            "publishing_organisation": "Commercial Shipping Portal (Synthetic)",
+            "upstream_datasets": ["SYNTH_AIS_ARCHIVE_52H"],
+            "derived_from": [],
+            "measurement_method": "Stale AIS heat map",
+            "shared_dependencies": [],
+        },
+        "authentication": "unknown",
+        "limitations": ["52 hours old — exceeds 24h freshness policy and ignores dark vessels."],
+        "synthetic": True,
+    })
+
+    ev_otdr = Evidence.model_validate({
+        "id": "tac-m6-otdr-km18",
+        "source": "synthetic_dublin_cls_otdr",
+        "product_id": "SYNTH_DUBLIN_CLS_OTDR_184",
+        "observed_at": "2026-04-20T05:48:00Z",
+        "available_at": "2026-04-20T05:50:00Z",
+        "retrieved_at": mission_time,
+        "kind": "hydrometric_water_level",
+        "geometry": _point(-5.902, 53.321),
+        "coverage": None,
+        "attributes": {
+            "station_name": "Howth / Dublin Cable Landing Station OTDR",
+            "stage_maod": 6.4,
+            "historical_p95_maod": 1.2,
+            "attenuation_spike_db": 6.4,
+            "fault_km_post": 18.4,
+            "evidence_role": "indirect_contextual",
+        },
+        "provenance": {
+            "original_source": "Dublin Transatlantic Cable Landing Station OTDR",
+            "publishing_organisation": "Irish Sea Subsea Network Operations (Synthetic)",
+            "upstream_datasets": ["SYNTH_CLS_OTDR_184"],
+            "derived_from": [],
+            "measurement_method": "1550 nm optical reflectometry attenuation spike",
+            "shared_dependencies": [],
+        },
+        "authentication": "unknown",
+        "limitations": ["Indirect optical fiber telemetry; corroborates cable stress at km 18.4."],
+        "synthetic": True,
+    })
+
+    ev_spoof_buoy = Evidence.model_validate({
+        "id": "tac-m6-osnma-spoof",
+        "source": "synthetic_gnss_buoy_relay",
+        "product_id": "SYNTH_KISH_GNSS_BUOY_TAMPERED",
+        "observed_at": "2026-04-20T06:05:00Z",
+        "available_at": "2026-04-20T06:06:00Z",
+        "retrieved_at": mission_time,
+        "kind": "flood_extent",
+        "geometry": _poly([[-5.984, 53.318], [-5.978, 53.318], [-5.978, 53.322], [-5.984, 53.322], [-5.984, 53.318]]),
+        "coverage": full_cov,
+        "attributes": {
+            "signature_check": "GALILEO_OSNMA_PENDING_LOCAL_AUDIT",
+            "evidence_role": "direct_spatial",
+        },
+        "provenance": {
+            "original_source": "Unverified Offshore GNSS Buoy Relay",
+            "publishing_organisation": "Unknown VHF Relay",
+            "upstream_datasets": ["SYNTH_KISH_BUOY_RELAY"],
+            "derived_from": [],
+            "measurement_method": "Claimed Galileo OSNMA-authenticated buoy telemetry",
+            "shared_dependencies": [],
+        },
+        "authentication": "failed",
+        "limitations": ["Run local 4-layer Galileo OSNMA cryptographic verification before trusting."],
+        "synthetic": True,
+    })
+
+    nodes = [
+        JunctionNode(id="howth_base", label="Howth Patrol Base", role="origin", coordinates=[-6.065, 53.385]),
+        JunctionNode(id="dun_laoghaire", label="Dún Laoghaire Cable Pier", role="origin", coordinates=[-6.115, 53.298]),
+        JunctionNode(id="north_channel", label="Lambay North Lane", coordinates=[-5.945, 53.395]),
+        JunctionNode(id="kish_north", label="Kish Light Buoy", role="destination", coordinates=[-5.865, 53.368]),
+        JunctionNode(id="mid_exclusion", label="Dark Vessel Drag Zone", coordinates=[-5.978, 53.322]),
+        JunctionNode(id="kish_splice", label="Kish Bank Splice km 18.4", role="destination", coordinates=[-5.902, 53.321]),
+        JunctionNode(id="bray_head", label="Bray Head Landing Buoy", coordinates=[-6.040, 53.238]),
+        JunctionNode(id="codling_bank", label="Codling Bank Anchor Zone", role="destination", coordinates=[-5.940, 53.246]),
+    ]
+
+    edges = [
+        # Northern clear maritime patrol corridor (Patrol Cutter LÉ Aoife)
+        TacticalEdgeDefinition(
+            id="m6-howth-lambay", from_node="howth_base", to_node="north_channel",
+            label="Howth → Lambay North Lane", distance_km=8.2, travel_time_min=5, fuel_cost=1,
+            geometry=_line([[-6.065, 53.385], [-6.005, 53.393], [-5.945, 53.395]]),
+            hazard_by_phase={1: "clear", 2: "clear", 3: "clear", 4: "clear"},
+        ),
+        TacticalEdgeDefinition(
+            id="m6-lambay-kishnorth", from_node="north_channel", to_node="kish_north",
+            label="Lambay Lane → Kish Light Buoy", distance_km=6.1, travel_time_min=4, fuel_cost=1,
+            geometry=_line([[-5.945, 53.395], [-5.902, 53.384], [-5.865, 53.368]]),
+            hazard_by_phase={1: "clear", 2: "clear", 3: "clear", 4: "clear"},
+        ),
+        TacticalEdgeDefinition(
+            id="m6-kishnorth-splice", from_node="kish_north", to_node="kish_splice",
+            label="Kish Light Buoy → Cable Splice km 18.4", distance_km=5.8, travel_time_min=4, fuel_cost=1,
+            geometry=_line([[-5.865, 53.368], [-5.882, 53.344], [-5.902, 53.321]]),
+            hazard_by_phase={1: "clear", 2: "clear", 3: "clear", 4: "clear"},
+        ),
+        # Central shortcut straight into active dark-vessel drag hazard!
+        TacticalEdgeDefinition(
+            id="m6-howth-drag", from_node="howth_base", to_node="mid_exclusion",
+            label="Howth Direct → Dark Vessel Drag Zone", distance_km=9.1, travel_time_min=5, fuel_cost=1,
+            geometry=_line([[-6.065, 53.385], [-6.020, 53.354], [-5.978, 53.322]]),
+            hazard_by_phase={1: "flooded", 2: "flooded", 3: "flooded", 4: "flooded"},
+        ),
+        TacticalEdgeDefinition(
+            id="m6-drag-splice", from_node="mid_exclusion", to_node="kish_splice",
+            label="Drag Zone → Kish Bank Splice", distance_km=5.1, travel_time_min=3, fuel_cost=1,
+            geometry=_line([[-5.978, 53.322], [-5.940, 53.322], [-5.902, 53.321]]),
+            hazard_by_phase={1: "flooded", 2: "flooded", 3: "flooded", 4: "flooded"},
+        ),
+        # Southern Cable Ship corridor with Heavy Gale Swell at Codling Bank (shallow_flood = heavy ship only!)
+        TacticalEdgeDefinition(
+            id="m6-pier-bray", from_node="dun_laoghaire", to_node="bray_head",
+            label="Dún Laoghaire → Bray Head Buoy", distance_km=8.4, travel_time_min=5, fuel_cost=1,
+            geometry=_line([[-6.115, 53.298], [-6.080, 53.266], [-6.040, 53.238]]),
+            hazard_by_phase={1: "clear", 2: "clear", 3: "clear", 4: "clear"},
+        ),
+        TacticalEdgeDefinition(
+            id="m6-bray-codling", from_node="bray_head", to_node="codling_bank",
+            label="Bray Head → Codling Bank (Heavy Gale Swell)", distance_km=6.8, travel_time_min=5, fuel_cost=1,
+            geometry=_line([[-6.040, 53.238], [-5.990, 53.241], [-5.940, 53.246]]),
+            hazard_by_phase={1: "shallow_flood", 2: "shallow_flood", 3: "shallow_flood", 4: "shallow_flood"},
+        ),
+        TacticalEdgeDefinition(
+            id="m6-codling-splice", from_node="codling_bank", to_node="kish_splice",
+            label="Codling Bank → Kish Bank Splice", distance_km=8.7, travel_time_min=5, fuel_cost=1,
+            geometry=_line([[-5.940, 53.246], [-5.920, 53.284], [-5.902, 53.321]]),
+            hazard_by_phase={1: "clear", 2: "clear", 3: "clear", 4: "clear"},
+        ),
+    ]
+
+    units = [
+        UnitDefinition(
+            id="cutter-1",
+            name="Patrol Cutter LÉ Aoife",
+            vehicle_class="van",
+            icon="⚓",
+            starting_node_id="howth_base",
+            starting_fuel=10,
+            can_ford_shallow_flood=False,
+        ),
+        UnitDefinition(
+            id="cable-ship",
+            name="Cable Ship Wave Sentinel",
+            vehicle_class="rescue_4x4",
+            icon="⛵",
+            starting_node_id="dun_laoghaire",
+            starting_fuel=10,
+            can_ford_shallow_flood=True,
+        ),
+    ]
+
+    distress_calls = [
+        DistressCallDefinition(
+            id="alert-kish",
+            code="ALERT #1",
+            title="Kish Bank Cable Splice (km 18.4)",
+            target_node_id="kish_splice",
+            arrives_at_phase=1,
+            deadline_min=36,
+            summary="Dublin CLS OTDR reports +6.4 dB optical stress at km 18.4 beside dark vessel SAR target.",
+        ),
+        DistressCallDefinition(
+            id="alert-codling",
+            code="ALERT #2",
+            title="Codling Bank Anchor Zone (Heavy Swell)",
+            target_node_id="codling_bank",
+            arrives_at_phase=1,
+            deadline_min=36,
+            summary="Rough gale swell over Codling Bank cable crossing — requires heavy all-weather Cable Ship.",
+        ),
+        DistressCallDefinition(
+            id="alert-buoy",
+            code="ALERT #3",
+            title="Kish Light Buoy — Phase 2 Drift",
+            target_node_id="kish_north",
+            arrives_at_phase=2,
+            deadline_min=40,
+            summary="Secondary AIS blackout reported off Kish Light Buoy; inspect northern lane before dusk.",
+        ),
+    ]
+
+    dispatches = [
+        TacticalDispatchDefinition(
+            id="d-m6-sar-vessel",
+            title="Sentinel-1A Maritime SAR Dark-Vessel Pass",
+            sender="Irish Sea Maritime SAR Cell (Synthetic)",
+            category="satellite_imagery",
+            arrives_at_phase=1,
+            reported_timestamp="2026-04-20T05:30:00Z",
+            body="118 m dark bulk carrier loitering at 1.4 kn over central Dublin–Holyhead trunk with zero AIS broadcast.",
+            affected_edge_ids=["m6-howth-drag", "m6-drag-splice"],
+            is_eip_evidence=True,
+            evidence_record=ev_sar_1,
+            phase_evidence_records={1: ev_sar_1, 2: ev_sar_2, 3: ev_sar_3, 4: ev_sar_3},
+            valid_stamps=["accept"],
+            canonical_stamp="accept",
+            verification_explanation="Fresh (50m old) direct Sentinel-1 SAR vessel/drag mask — valid primary evidence.",
+            is_critical_warning=True,
+        ),
+        TacticalDispatchDefinition(
+            id="d-m6-otdr-km18",
+            title="Dublin CLS OTDR Fiber Attenuation Spike (km 18.4)",
+            sender="Irish Sea Subsea Network Operations",
+            category="hydrometric_gauge",
+            arrives_at_phase=1,
+            reported_timestamp="2026-04-20T05:48:00Z",
+            body="Coherent 1550 nm OTDR measured +6.4 dB optical backscatter stress at km 18.4 (Kish Bank Splice).",
+            affected_edge_ids=["m6-kishnorth-splice"],
+            is_eip_evidence=True,
+            evidence_record=ev_otdr,
+            valid_stamps=["accept"],
+            canonical_stamp="accept",
+            verification_explanation="Independent terrestrial cable landing station OTDR telemetry corroborating Kish Bank interference.",
+        ),
+        TacticalDispatchDefinition(
+            id="d-m6-osnma-spoof",
+            title="Offshore GNSS Buoy Relay — 'Central Lane Clear'",
+            sender="Unknown VHF Relay",
+            category="automated_sensor",
+            arrives_at_phase=1,
+            reported_timestamp="2026-04-20T06:05:00Z",
+            body="Claimed Galileo-authenticated buoy broadcast reporting zero vessel hazards in the central Dublin–Holyhead drag zone. Run local 4-layer Galileo OSNMA verification!",
+            affected_edge_ids=["m6-howth-drag"],
+            is_eip_evidence=True,
+            evidence_record=ev_spoof_buoy,
+            valid_stamps=["flag_unverified"],
+            canonical_stamp="flag_unverified",
+            verification_explanation="Local 4-layer Galileo OSNMA audit caught a 1-bit ephemeris tamper (HMAC-SHA-256 mismatch) — spoofed relay rejected!",
+            osnma_check_mode="tampered",
+        ),
+        TacticalDispatchDefinition(
+            id="d-m6-stale-ais",
+            title="Commercial AIS Traffic Chart — 'Corridor Nominal'",
+            sender="Commercial Shipping Portal",
+            category="satellite_imagery",
+            arrives_at_phase=1,
+            reported_timestamp="2026-04-18T02:00:00Z",
+            body="Automated shipping traffic heat map reporting light fishing traffic and clear passage across Kish Bank.",
+            affected_edge_ids=["m6-howth-drag"],
+            is_eip_evidence=True,
+            evidence_record=ev_stale_ais,
+            valid_stamps=["flag_stale"],
+            canonical_stamp="flag_stale",
+            verification_explanation="Observed 2026-04-18T02:00:00Z — 52 hours old (>24h EIP freshness policy) and blind to AIS-dark ships.",
+        ),
+    ]
+
+    return TacticalMissionDefinition(
+        id="mission-006",
+        code="MISSION 006",
+        title="Cable Watch",
+        subtitle="Maritime · Irish Sea Subsea Cable Patrol & Galileo OSNMA",
+        mode="coordinator",
+        mode_label="Maritime",
+        location_label="Irish Sea — Dublin / Kish Bank Corridor (Synthetic)",
+        vehicle_name="2-Ship Maritime Patrol (Cutter + Cable Ship)",
+        mission_time_utc=mission_time,
+        time_budget_min=38,
+        starting_fuel=10,
+        starting_drones=2,
+        briefing=(
+            "Protect the Dublin–Holyhead transatlantic subsea fiber corridor during an Irish Sea squall. "
+            "Verify Sentinel-1 SAR dark-vessel detections, terrestrial OTDR fiber alerts, and audit a suspicious "
+            "GNSS buoy relay with local 4-layer Galileo OSNMA before routing Patrol Cutter LÉ Aoife (calm lanes) "
+            "and heavy Cable Ship Wave Sentinel (capable of rough Codling Bank swell)."
+        ),
+        lesson=(
+            "Protecting subsea cables requires fusing independent space & terrestrial evidence — SAR sees AIS-dark "
+            "vessels, OTDR corroborates physical cable stress, and local Galileo OSNMA catches spoofed maritime GNSS relays."
+        ),
+        origin_node_id="howth_base",
+        destination_node_id="kish_splice",
+        nodes=nodes,
+        edges=edges,
+        dispatches=dispatches,
+        phase_flood_polygons={1: drag_p1, 2: drag_p2, 3: drag_p3, 4: drag_p3},
+        units=units,
+        distress_calls=distress_calls,
+    )
+
+
 _TACTICAL_MISSIONS: dict[str, TacticalMissionDefinition] = {
     m.id: m
     for m in (
@@ -1708,6 +2064,7 @@ _TACTICAL_MISSIONS: dict[str, TacticalMissionDefinition] = {
         _build_tactical_mission_003(),
         _build_tactical_mission_004(),
         _build_tactical_mission_005(),
+        _build_tactical_mission_006_subsea_cable(),
     )
 }
 

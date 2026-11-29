@@ -786,11 +786,15 @@ export function GameWorkspace({ mockMode, theme = "dark" }: GameWorkspaceProps) 
                       <span className="mini-badge">
                         {u.accessible
                           ? "♿ Wheelchair Lift"
-                          : u.can_ford_shallow_flood
-                            ? "Fords Shallow Flood"
-                            : u.passenger_capacity > 0
-                              ? "Standard Coach"
-                              : "Dry Road Only"}
+                          : snapshot.mode_label === "Maritime"
+                            ? u.can_ford_shallow_flood
+                              ? "All-Weather Swell"
+                              : "Calm Sea Lanes"
+                            : u.can_ford_shallow_flood
+                              ? "Fords Shallow Flood"
+                              : u.passenger_capacity > 0
+                                ? "Standard Coach"
+                                : "Dry Road Only"}
                       </span>
                     </div>
                     <div className="fleet-unit-meta">

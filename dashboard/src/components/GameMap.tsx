@@ -77,28 +77,28 @@ type BoundsTuple = [[number, number], [number, number]];
 
 function buildGameGraticule(): GeoJSON.FeatureCollection {
   const features: GeoJSON.Feature[] = [];
-  for (let lon = -9.6; lon <= -6.4; lon += 0.04) {
+  for (let lon = -9.8; lon <= -5.2; lon += 0.04) {
     features.push({
       type: "Feature",
       properties: {},
       geometry: {
         type: "LineString",
         coordinates: [
-          [Number(lon.toFixed(3)), 52.4],
+          [Number(lon.toFixed(3)), 52.0],
           [Number(lon.toFixed(3)), 54.6],
         ],
       },
     });
   }
-  for (let lat = 52.4; lat <= 54.6; lat += 0.04) {
+  for (let lat = 52.0; lat <= 54.6; lat += 0.04) {
     features.push({
       type: "Feature",
       properties: {},
       geometry: {
         type: "LineString",
         coordinates: [
-          [-9.6, Number(lat.toFixed(3))],
-          [-6.4, Number(lat.toFixed(3))],
+          [-9.8, Number(lat.toFixed(3))],
+          [-5.2, Number(lat.toFixed(3))],
         ],
       },
     });
